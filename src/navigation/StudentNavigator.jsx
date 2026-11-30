@@ -1,5 +1,5 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { FisicaHomeScreen } from '../modules/fisica';
+import { CuestionarioScreen, FisicaHomeScreen } from '../modules/fisica';
 import LogoutButton from '../shared/components/LogoutButton';
 
 const Stack = createNativeStackNavigator();
@@ -10,6 +10,11 @@ export default function StudentNavigator() {
         name="Fisica"
         component={FisicaHomeScreen}
         options={{ title: 'FisiLab · Física' }}
+      />
+      <Stack.Screen
+        name="Cuestionario"
+        component={CuestionarioScreen}
+        options={{ title: 'Cuestionario' }}
       />
     </Stack.Navigator>
   );

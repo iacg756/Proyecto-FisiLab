@@ -2,9 +2,13 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { APP_SLUG } from '../../config/appConfig';
 import { colors, spacing } from '../../config/theme';
 import ActionButton from '../../shared/components/ActionButton';
+import Button from '../../shared/components/Button';
 import { useAuth } from '../../shared/context/AuthContext';
 import useRemoteData from '../../shared/hooks/useRemoteData';
 import { useNavigation } from '@react-navigation/native';
+import { tieneCuestionario } from './services/cuestionarioService';
+
+export { default as CuestionarioScreen } from './screens/CuestionarioScreen';
 
 export function FisicaHomeScreen() {
   const navigation = useNavigation();
@@ -36,70 +40,66 @@ export function FisicaHomeScreen() {
           {!!data.resumen && <Text style={styles.body}>{data.resumen}</Text>}
           <Text style={styles.heading}>Unidades</Text>
           {data.unidades.length === 0 && <Text>Aún no hay unidades disponibles.</Text>}
-          
+
           {data.unidades.map((unidad) => (
             <View key={unidad.id} style={styles.card}>
               <View style={styles.unidadHeader}>
-                <Text style={styles.tituloUnidad}>
-                  {unidad.titulo}
-                </Text>
+                <Text style={styles.tituloUnidad}>{unidad.titulo}</Text>
 
                 <Text style={styles.estadoUnidad}>
-                  {unidad.estado === 'ESTUDIADO'
-                    ? 'Completada'
-                    : 'En progreso'}
+                  {unidad.estado === 'ESTUDIADO' ? 'Completada' : 'En progreso'}
                 </Text>
               </View>
 
-              {!!unidad.descripcion && (
-                <Text style={styles.body}>
-                  {unidad.descripcion}
-                </Text>
-              )}
+              {!!unidad.descripcion && <Text style={styles.body}>{unidad.descripcion}</Text>}
 
               {(unidad.lecciones || []).length === 0 ? (
-                <Text style={styles.body}>
-                  No hay lecciones disponibles.
-                </Text>
+                <Text style={styles.body}>No hay lecciones disponibles.</Text>
               ) : (
                 (unidad.lecciones || []).map((leccion) => (
-                <Pressable
-                  key={leccion.id}
-                  style={({ pressed }) => [
-                    styles.leccion,
-                    pressed && styles.leccionPresionada,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Abrir lección ${leccion.titulo}`}
-                  onPress={() => navigation.navigate('LeccionDetalle', {
-                    leccionId: leccion.id,
-                  })}
-                >
-                  <View style={styles.leccionContenido}>
-                    <Text style={styles.nombreLeccion}>
-                      {leccion.titulo}
-                    </Text>
-
-                    <Text
-                      style={
-                        leccion.estado === 'ESTUDIADO'
-                          ? styles.estudiado
-                          : styles.pendiente
+                  <View key={leccion.id}>
+                    <Pressable
+                      style={({ pressed }) => [styles.leccion, pressed && styles.leccionPresionada]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Abrir lección ${leccion.titulo}`}
+                      onPress={() =>
+                        navigation.navigate('LeccionDetalle', {
+                          leccionId: leccion.id,
+                        })
                       }
                     >
-                      {leccion.estado === 'ESTUDIADO'
-                        ? 'Estudiado'
-                        : 'Pendiente'}
-                    </Text>
-                  </View>
+                      <View style={styles.leccionContenido}>
+                        <Text style={styles.nombreLeccion}>{leccion.titulo}</Text>
 
-                  <Text style={styles.flecha}>›</Text>
-                </Pressable>
+                        <Text
+                          style={
+                            leccion.estado === 'ESTUDIADO' ? styles.estudiado : styles.pendiente
+                          }
+                        >
+                          {leccion.estado === 'ESTUDIADO' ? 'Estudiado' : 'Pendiente'}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.flecha}>›</Text>
+                    </Pressable>
+                    {tieneCuestionario(leccion) && (
+                      <Button
+                        title="Abrir cuestionario"
+                        variant="secondary"
+                        accessibilityLabel={`Abrir cuestionario de ${leccion.titulo}`}
+                        onPress={() =>
+                          navigation.navigate('Cuestionario', {
+                            cuestionarioId: leccion.cuestionarioId,
+                            titulo: leccion.titulo,
+                          })
+                        }
+                      />
+                    )}
+                  </View>
                 ))
               )}
             </View>
           ))}
-
         </>
       )}
     </ScrollView>
@@ -188,10 +188,10 @@ const styles = StyleSheet.create({
   },
 
   tituloUnidad: {
-  flex: 1,
-  fontSize: 20,
-  fontWeight: '600',
-  color: colors.text,
+    flex: 1,
+    fontSize: 20,
+    fontWeight: '600',
+    color: colors.text,
   },
 
   leccionPresionada: {

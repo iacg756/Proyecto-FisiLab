@@ -230,6 +230,7 @@ test('cada navegador registra únicamente las rutas de su rol', () => {
     [contextPath]: { useAuth: () => roles.current },
     'react-native': native,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    '@react-navigation/native': { useNavigation: () => ({}) },
     '@react-navigation/native-stack': {
       createNativeStackNavigator: () => ({ Navigator: 'Navigator', Screen: 'Screen' }),
     },
@@ -238,7 +239,10 @@ test('cada navegador registra únicamente las rutas de su rol', () => {
   // Inspecciona los árboles JSX reales, sin ejecutar módulos nativos.
   const student = loader('src/navigation/StudentNavigator.jsx').default();
   const teacher = loader('src/navigation/TeacherNavigator.jsx').default();
-  assert.equal(student.props.children.props.name, 'Fisica');
+  assert.deepEqual(
+    student.props.children.map((screen) => screen.props.name),
+    ['Fisica', 'Cuestionario'],
+  );
   assert.equal(teacher.props.children.props.name, 'Docente');
   const root = loader('src/navigation/AppNavigator.jsx').default;
   for (const [usuario, component] of [
