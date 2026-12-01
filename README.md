@@ -14,7 +14,7 @@ Desde esta carpeta, ejecutar `npm install` si faltan dependencias y luego `npm s
 - Al abrir, el token guardado se comprueba mediante `/auth/me`. Un fallo de red permite reintentar; una sesión vencida devuelve al login.
 - Los navegadores de cada rol son independientes y se desmontan al salir. No existe selector de materias ni pantallas de otras materias en el flujo activo.
 
-La pantalla inicial de Física consulta `/contenidos/fisica` y presenta unidades y títulos de lecciones. El panel docente consulta `/docente/cursos`. Las vistas de lección, cuestionarios, glosario y reportes de avance detallados quedan para las demás tareas. No se calculan porcentajes de Física a partir de métricas globales del backend.
+La pantalla inicial de Física consulta `/contenidos/fisica` y presenta unidades y títulos de lecciones. El panel docente consulta `/docente/cursos`. El detalle de lección se describe en FIS-09 a continuación y reutiliza el cuestionario existente. El glosario y los reportes de avance detallados corresponden a otras tareas. No se calculan porcentajes de Física a partir de métricas globales del backend.
 
 Comprobaciones locales:
 
@@ -34,6 +34,40 @@ Prueba manual en Expo Go con las cuentas de prueba entregadas en el contrato:
 6. Si falla la conexión durante la recuperación, aparece Reintentar y no se borra el token por un fallo de red.
 
 Las pruebas automatizadas verifican el contrato de autenticación, almacenamiento, errores y separación de rutas. No sustituyen las comprobaciones del teléfono, teclado, botón Atrás ni almacenamiento nativo.
+
+## FIS-09 · Detalle de lección
+
+Desde Física, seleccionar una lección abre `LeccionDetalle` con su `leccionId`. La pantalla solicita `GET /lecciones/:id` con la sesión existente y presenta título, definición y ejemplo. No contiene datos académicos simulados ni realiza escrituras al abrirse.
+
+- Durante la consulta muestra un indicador de carga. Ante un error de red, HTTP o respuesta incompleta ofrece **Reintentar**.
+- Solo muestra **Abrir cuestionario** si el detalle devuelve `tieneCuestionario: true` y un `cuestionarioId` entero positivo. El botón abre la pantalla `Cuestionario` existente; no inicia un intento automáticamente.
+- Con `tieneCuestionario: false` no aparece el botón. Si la API indica que hay cuestionario pero no entrega un ID válido, se muestra un aviso de no disponibilidad.
+- Un identificador inválido no dispara peticiones y permite volver a Física. Al cambiar de lección o salir se cancela la petición pendiente para no mostrar respuestas antiguas.
+- La tarjeta no incorpora el botón de marcar estudiado ni modifica el backend o el motor de cuestionarios.
+
+Validación local: `npm test` incluye `tests/leccion.test.cjs`, además de las pruebas de sesión y cuestionarios. Estas pruebas usan respuestas controladas y cubren ambas variantes de `tieneCuestionario`, errores, reintento y cancelación. La consulta real a `/lecciones/3` se verificó el 30 de noviembre de 2026: devolvió **Segunda Ley de Newton**, con definición y ejemplo de tipo texto y `tieneCuestionario: false`. La variante con cuestionario se verifica de forma automatizada sin iniciar intentos en producción.
+
+Las 30 pruebas y el bundle Android pasan. ESLint pasa en los archivos modificados por FIS-09; la revisión completa aún encuentra errores de formato y finales de línea heredados en otros archivos, que esta tarjeta no modifica.
+
+Prueba manual pendiente en Expo Go:
+
+1. Entrar como estudiante, seleccionar **Segunda Ley de Newton** y comprobar definición, ejemplo y ausencia del botón de cuestionario.
+2. Volver con Atrás y abrir de nuevo la lección: no debe aparecer un error de ruta.
+3. Con la sesión ya iniciada, desconectar la red, abrir la lección y comprobar el error; reconectar y pulsar **Reintentar**.
+
+## FIS-10 · Marcar lección como estudiada
+
+En el detalle, **Marcar como estudiada** está disponible únicamente si `tieneCuestionario` es `false`. Envía `POST /lecciones/:id/marcar-estudiado` con la sesión existente y cuerpo vacío. El frontend solo muestra **Estudiado** cuando la API confirma el mismo `leccionId`, el estado `ESTUDIADO` y el indicador `unidadCompletada`.
+
+- Mientras se guarda, el botón muestra carga y bloquea pulsaciones repetidas. Una lección ya estudiada se muestra con el botón deshabilitado.
+- Los rechazos HTTP, errores de conexión y respuestas incompletas muestran un mensaje sin simular éxito y permiten reintentar.
+- Al volver a Física se consultan de nuevo los contenidos. Las lecciones reflejan `estado` y las unidades usan `estadoUnidad` (con compatibilidad para `estado`).
+- Salir de la pantalla durante el envío no aplica la respuesta a otra lección. La API puede haber registrado el avance aunque se interrumpa la conexión; una nueva consulta permite comprobarlo.
+- No se modifica el backend ni se inicia un cuestionario para probar esta tarjeta.
+
+Validación: pruebas automatizadas de POST autenticado, regla de exclusión de cuestionarios, rechazo, reintento, doble pulsación, respuesta inválida y recarga de la lista. El 30 de noviembre de 2026 se verificó con `alumno1` y la lección 3: pasó de `PENDIENTE` a `ESTUDIADO`, la API indicó `unidadCompletada: true` y las consultas posteriores confirmaron el progreso de la lección y la unidad. Esa cuenta de prueba queda con la lección estudiada.
+
+Prueba visual pendiente en Expo Go: abrir una lección pendiente sin cuestionario, marcarla y comprobar el estado; volver a la lista y revisar su progreso. Con la lección 3 de `alumno1` ya estudiada, comprobar que el botón queda deshabilitado y que el estado se conserva al reabrirla. Los escenarios de rechazo y las lecciones con cuestionario se cubren también en las pruebas automatizadas.
 
 ## Documentación histórica de Virtu
 

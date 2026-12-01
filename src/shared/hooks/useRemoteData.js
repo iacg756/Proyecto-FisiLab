@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-export default function useRemoteData(path) {
+export default function useRemoteData(path, enabled = true) {
   const { request } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ loading: true, data: null, error: '' });
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
@@ -21,6 +22,6 @@ export default function useRemoteData(path) {
       );
     });
     return () => controller.abort();
-  }, [path, request, attempt]);
+  }, [path, request, attempt, enabled]);
   return { ...state, retry: () => setAttempt((value) => value + 1) };
 }

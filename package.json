@@ -21,7 +21,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "eslint .",
-    "test": "node --test tests/auth.test.cjs",
+    "test": "node --test tests/auth.test.cjs tests/cuestionario.test.cjs tests/leccion.test.cjs",
     "format": "prettier --write ."
   },
   "private": true,
