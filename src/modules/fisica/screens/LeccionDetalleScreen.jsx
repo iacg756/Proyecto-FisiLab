@@ -1,10 +1,13 @@
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, spacing, typography } from '../../../config/theme';
 import Button from '../../../shared/components/Button';
 import Card from '../../../shared/components/Card';
+import { useAuth } from '../../../shared/context/AuthContext';
 import useRemoteData from '../../../shared/hooks/useRemoteData';
 import { tieneCuestionario } from '../services/cuestionarioService';
+import { marcarLeccionEstudiada } from '../services/leccionService';
 
 export default function LeccionDetalleScreen({ route, navigation }) {
   const leccionId = route.params?.leccionId;
@@ -23,7 +26,45 @@ export default function LeccionDetalleScreen({ route, navigation }) {
 }
 
 function LeccionDetalle({ leccionId, navigation }) {
+  const { request } = useAuth();
   const { data, loading, error, retry } = useRemoteData(`/lecciones/${leccionId}`);
+  const [progreso, setProgreso] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const submission = useRef('idle');
+  const active = useRef(false);
+  const estado = progreso?.estado ?? data?.estadoEstudiante;
+
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+
+  async function marcarEstudiada() {
+    if (
+      submission.current !== 'idle' ||
+      data?.tieneCuestionario !== false ||
+      estado === 'ESTUDIADO'
+    )
+      return;
+    submission.current = 'saving';
+    setSaving(true);
+    setSaveError('');
+    try {
+      const registrado = await marcarLeccionEstudiada(request, data);
+      if (!active.current) return;
+      submission.current = 'saved';
+      setProgreso(registrado);
+    } catch (error) {
+      if (active.current)
+        setSaveError(error.message || 'No se pudo registrar el avance. Intenta nuevamente.');
+    } finally {
+      if (submission.current === 'saving') submission.current = 'idle';
+      if (active.current) setSaving(false);
+    }
+  }
   const valid =
     data?.id === leccionId &&
     typeof data.titulo === 'string' &&
@@ -57,6 +98,9 @@ function LeccionDetalle({ leccionId, navigation }) {
       <Text accessibilityRole="header" style={styles.title}>
         {data.titulo}
       </Text>
+      <Text style={styles.body} accessibilityLiveRegion="polite">
+        {estado === 'ESTUDIADO' ? 'Estado: Estudiado' : 'Estado: Pendiente'}
+      </Text>
       <Card style={styles.section}>
         <Text accessibilityRole="header" style={styles.heading}>
           Definición
@@ -89,7 +133,33 @@ function LeccionDetalle({ leccionId, navigation }) {
           El cuestionario de esta lección no está disponible.
         </Text>
       ) : (
-        <Text style={styles.body}>Esta lección no tiene cuestionario.</Text>
+        <>
+          <Text style={styles.body}>Esta lección no tiene cuestionario.</Text>
+          {!!saveError && (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {saveError}
+            </Text>
+          )}
+          {!!progreso && (
+            <Text style={styles.body} accessibilityLiveRegion="polite">
+              {progreso.unidadCompletada
+                ? 'Lección estudiada. ¡Unidad completada!'
+                : 'Lección marcada como estudiada.'}
+            </Text>
+          )}
+          <Button
+            title={
+              estado === 'ESTUDIADO'
+                ? 'Lección estudiada'
+                : saving
+                  ? 'Guardando…'
+                  : 'Marcar como estudiada'
+            }
+            onPress={marcarEstudiada}
+            loading={saving}
+            disabled={estado === 'ESTUDIADO'}
+          />
+        </>
       )}
     </ScrollView>
   );

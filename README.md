@@ -55,6 +55,20 @@ Prueba manual pendiente en Expo Go:
 2. Volver con Atrás y abrir de nuevo la lección: no debe aparecer un error de ruta.
 3. Con la sesión ya iniciada, desconectar la red, abrir la lección y comprobar el error; reconectar y pulsar **Reintentar**.
 
+## FIS-10 · Marcar lección como estudiada
+
+En el detalle, **Marcar como estudiada** está disponible únicamente si `tieneCuestionario` es `false`. Envía `POST /lecciones/:id/marcar-estudiado` con la sesión existente y cuerpo vacío. El frontend solo muestra **Estudiado** cuando la API confirma el mismo `leccionId`, el estado `ESTUDIADO` y el indicador `unidadCompletada`.
+
+- Mientras se guarda, el botón muestra carga y bloquea pulsaciones repetidas. Una lección ya estudiada se muestra con el botón deshabilitado.
+- Los rechazos HTTP, errores de conexión y respuestas incompletas muestran un mensaje sin simular éxito y permiten reintentar.
+- Al volver a Física se consultan de nuevo los contenidos. Las lecciones reflejan `estado` y las unidades usan `estadoUnidad` (con compatibilidad para `estado`).
+- Salir de la pantalla durante el envío no aplica la respuesta a otra lección. La API puede haber registrado el avance aunque se interrumpa la conexión; una nueva consulta permite comprobarlo.
+- No se modifica el backend ni se inicia un cuestionario para probar esta tarjeta.
+
+Validación: pruebas automatizadas de POST autenticado, regla de exclusión de cuestionarios, rechazo, reintento, doble pulsación, respuesta inválida y recarga de la lista. El 30 de noviembre de 2026 se verificó con `alumno1` y la lección 3: pasó de `PENDIENTE` a `ESTUDIADO`, la API indicó `unidadCompletada: true` y las consultas posteriores confirmaron el progreso de la lección y la unidad. Esa cuenta de prueba queda con la lección estudiada.
+
+Prueba visual pendiente en Expo Go: abrir una lección pendiente sin cuestionario, marcarla y comprobar el estado; volver a la lista y revisar su progreso. Con la lección 3 de `alumno1` ya estudiada, comprobar que el botón queda deshabilitado y que el estado se conserva al reabrirla. Los escenarios de rechazo y las lecciones con cuestionario se cubren también en las pruebas automatizadas.
+
 ## Documentación histórica de Virtu
 
 Lo siguiente describe la organización anterior del proyecto compartido. Para FisiLab prevalecen el CR-01 y las indicaciones anteriores; las restricciones antiguas sobre modificar únicamente el módulo de una materia no describen la integración actual de FIS-01/FIS-02.

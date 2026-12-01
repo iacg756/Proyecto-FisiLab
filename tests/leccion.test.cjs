@@ -11,6 +11,7 @@ const leccion = {
   ejemplo: 'Una masa de 2 kg con aceleración de 3 m/s² recibe una fuerza de 6 N.',
   tieneCuestionario: false,
   cuestionarioId: null,
+  estadoEstudiante: 'PENDIENTE',
 };
 const settle = () => new Promise(setImmediate);
 
@@ -24,12 +25,13 @@ function elementos(node, predicate) {
 }
 
 // Usa la pantalla y useRemoteData reales; sustituye solo React/nativo y el transporte.
-function abrirPantalla(request, params = { leccionId: 3 }) {
+function abrirPantalla(request, params = { leccionId: 3 }, { home = false } = {}) {
   let memoria = [];
   let cursor = 0;
   let key;
   let effects = [];
   let updates = 0;
+  let focused = true;
   const navigations = [];
   const sameDeps = (a, b) =>
     a?.length === b.length && b.every((value, i) => Object.is(value, a[i]));
@@ -38,6 +40,11 @@ function abrirPantalla(request, params = { leccionId: 3 }) {
   }
   const load = createLoader({
     react: {
+      useRef(current) {
+        const index = cursor++;
+        if (!(index in memoria)) memoria[index] = { current };
+        return memoria[index];
+      },
       useState(initial) {
         const slots = memoria;
         const index = cursor++;
@@ -65,11 +72,18 @@ function abrirPantalla(request, params = { leccionId: 3 }) {
       { get: (_, name) => (name === 'StyleSheet' ? { create: (value) => value } : name) },
     ),
     [path.resolve(__dirname, '../src/shared/context/AuthContext.jsx')]: {
-      useAuth: () => ({ request }),
+      useAuth: () => ({ request, usuario: { nombreCompleto: 'Estudiante de prueba' } }),
+    },
+    '@react-navigation/native': {
+      useIsFocused: () => focused,
+      useNavigation: () => ({ navigate: (...args) => navigations.push(args) }),
     },
   });
-  const Screen = load('src/modules/fisica/screens/LeccionDetalleScreen.jsx').default;
+  const Screen = home
+    ? load('src/modules/fisica/index.js').FisicaHomeScreen
+    : load('src/modules/fisica/screens/LeccionDetalleScreen.jsx').default;
   function render() {
+    cursor = 0;
     let tree = Screen({
       route: { params },
       navigation: { navigate: (...args) => navigations.push(args) },
@@ -82,8 +96,8 @@ function abrirPantalla(request, params = { leccionId: 3 }) {
       }
       cursor = 0;
       tree = tree.type(tree.props);
-      effects.splice(0).forEach((effect) => effect());
     }
+    effects.splice(0).forEach((effect) => effect());
     return tree;
   }
   return {
@@ -91,6 +105,10 @@ function abrirPantalla(request, params = { leccionId: 3 }) {
     navigations,
     updates: () => updates,
     cleanup,
+    focus: (value) => {
+      focused = value;
+      return render();
+    },
     change: (nextParams) => {
       params = nextParams;
       return render();
@@ -269,4 +287,204 @@ test('salir durante la carga cancela la petición y evita actualizar la pantalla
   finish(leccion);
   await settle();
   assert.equal(screen.updates(), updates);
+});
+
+test('marcar estudiada envía POST autenticado y cambia el estado solo tras confirmación de API', async () => {
+  const { createApiClient } = createLoader()('src/shared/services/apiClient.js');
+  const calls = [];
+  let finish;
+  const client = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push({
+        path: new URL(url).pathname,
+        method: options.method,
+        headers: options.headers,
+        body: options.body,
+      });
+      if (options.method === 'POST') {
+        await new Promise((resolve) => {
+          finish = resolve;
+        });
+        return {
+          ok: true,
+          json: async () => ({
+            status: 'success',
+            data: { leccionId: 3, estado: 'ESTUDIADO', unidadCompletada: true },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ status: 'success', data: leccion }) };
+    },
+  });
+  const screen = abrirPantalla((url, options) => client(url, { ...options, token: 'jwt-test' }));
+  screen.render();
+  await settle();
+  assert.match(screen.text(), /Estado: Pendiente/);
+  const staleButton = screen.button('Marcar como estudiada');
+  const saving = staleButton.onPress();
+  staleButton.onPress();
+  assert.match(screen.text(), /Estado: Pendiente/);
+  assert.equal(screen.button('Guardando…').loading, true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].path, '/api/lecciones/3/marcar-estudiado');
+  assert.equal(calls[1].method, 'POST');
+  assert.equal(calls[1].headers.Authorization, 'Bearer jwt-test');
+  assert.deepEqual(JSON.parse(calls[1].body), {});
+  finish();
+  await saving;
+  assert.match(screen.text(), /Estado: Estudiado/);
+  assert.match(screen.text(), /Unidad completada/);
+  assert.equal(screen.button('Lección estudiada').disabled, true);
+  await staleButton.onPress();
+  assert.equal(calls.length, 2);
+});
+
+test('con cuestionario no hay marcado manual, ni siquiera si su ID está ausente', async () => {
+  for (const cuestionarioId of [1, null]) {
+    const screen = abrirPantalla(async () => ({
+      ...leccion,
+      tieneCuestionario: true,
+      cuestionarioId,
+    }));
+    screen.render();
+    await settle();
+    assert.equal(screen.button('Marcar como estudiada'), undefined);
+  }
+  const { marcarLeccionEstudiada } = createLoader()(
+    'src/modules/fisica/services/leccionService.js',
+  );
+  let writes = 0;
+  for (const data of [
+    { ...leccion, tieneCuestionario: true },
+    { ...leccion, tieneCuestionario: undefined },
+    { ...leccion, id: -1 },
+  ]) {
+    await assert.rejects(
+      marcarLeccionEstudiada(async () => {
+        writes += 1;
+      }, data),
+      /Solo puedes marcar/,
+    );
+  }
+  assert.equal(writes, 0);
+});
+
+test('una lección ya estudiada se muestra completada y no se envía otra marca', async () => {
+  const calls = [];
+  const screen = abrirPantalla(async (url) => {
+    calls.push(url);
+    return { ...leccion, estadoEstudiante: 'ESTUDIADO' };
+  });
+  screen.render();
+  await settle();
+  const button = screen.button('Lección estudiada');
+  assert.equal(button.disabled, true);
+  await button.onPress();
+  assert.match(screen.text(), /Estado: Estudiado/);
+  assert.deepEqual(calls, ['/lecciones/3']);
+});
+
+test('rechazo 400, 403 o fallo de red conserva Pendiente y permite reintentar', async () => {
+  for (const status of [400, 403, undefined]) {
+    let writes = 0;
+    const message =
+      status === 400
+        ? 'Esta lección posee cuestionario'
+        : status === 403
+          ? 'No tienes permiso'
+          : 'Sin conexión';
+    const screen = abrirPantalla(async (url) => {
+      if (!url.endsWith('/marcar-estudiado')) return leccion;
+      if (++writes === 1) throw Object.assign(new Error(message), { status });
+      return { leccionId: 3, estado: 'ESTUDIADO', unidadCompletada: false };
+    });
+    screen.render();
+    await settle();
+    await screen.button('Marcar como estudiada').onPress();
+    assert.ok(screen.text().includes(message));
+    assert.match(screen.text(), /Estado: Pendiente/);
+    assert.equal(screen.button('Lección estudiada'), undefined);
+    await screen.button('Marcar como estudiada').onPress();
+    assert.match(screen.text(), /Estado: Estudiado/);
+    assert.ok(!screen.text().includes(message));
+  }
+});
+
+test('respuesta de marcado incompleta o de otra lección no muestra éxito', async () => {
+  for (const result of [
+    null,
+    {},
+    { leccionId: 4, estado: 'ESTUDIADO', unidadCompletada: false },
+    { leccionId: 3, estado: 'PENDIENTE', unidadCompletada: false },
+    { leccionId: 3, estado: 'ESTUDIADO' },
+  ]) {
+    const screen = abrirPantalla(async (url) =>
+      url.endsWith('/marcar-estudiado') ? result : leccion,
+    );
+    screen.render();
+    await settle();
+    await screen.button('Marcar como estudiada').onPress();
+    assert.match(screen.text(), /No se pudo confirmar/);
+    assert.match(screen.text(), /Estado: Pendiente/);
+    assert.equal(screen.button('Lección estudiada'), undefined);
+  }
+});
+
+test('salir durante el marcado no actualiza una pantalla desmontada ni otra lección', async () => {
+  let finish;
+  const screen = abrirPantalla((url) =>
+    url.endsWith('/marcar-estudiado')
+      ? new Promise((resolve) => {
+          finish = resolve;
+        })
+      : Promise.resolve({ ...leccion, id: Number(url.split('/').pop()) }),
+  );
+  screen.render();
+  await settle();
+  const pending = screen.button('Marcar como estudiada').onPress();
+  screen.change({ leccionId: 4 });
+  await settle();
+  const updates = screen.updates();
+  finish({ leccionId: 3, estado: 'ESTUDIADO', unidadCompletada: false });
+  await pending;
+  assert.equal(screen.updates(), updates);
+  assert.match(screen.text(), /Estado: Pendiente/);
+  assert.ok(screen.button('Marcar como estudiada'));
+  screen.cleanup();
+});
+
+test('volver a Física recarga el progreso de la API y actualiza lección y unidad', async () => {
+  let state = 'PENDIENTE';
+  const calls = [];
+  const screen = abrirPantalla(
+    async (url) => {
+      calls.push(url);
+      return {
+        slug: 'fisica',
+        unidades: [
+          {
+            id: 3,
+            titulo: 'Dinámica',
+            estadoUnidad: state,
+            lecciones: [{ ...leccion, estado: state }],
+          },
+        ],
+      };
+    },
+    {},
+    { home: true },
+  );
+  screen.render();
+  await settle();
+  assert.match(screen.text(), /Pendiente/);
+  screen.focus(false);
+  await settle();
+  assert.equal(calls.length, 1);
+  state = 'ESTUDIADO';
+  screen.focus(true);
+  await settle();
+  assert.match(screen.text(), /Estudiado/);
+  assert.match(screen.text(), /Completada/);
+  assert.deepEqual(calls, ['/contenidos/fisica', '/contenidos/fisica']);
+  screen.cleanup();
 });

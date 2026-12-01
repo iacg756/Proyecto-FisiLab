@@ -5,15 +5,16 @@ import ActionButton from '../../shared/components/ActionButton';
 import Button from '../../shared/components/Button';
 import { useAuth } from '../../shared/context/AuthContext';
 import useRemoteData from '../../shared/hooks/useRemoteData';
-import { useNavigation } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { tieneCuestionario } from './services/cuestionarioService';
 
 export { default as CuestionarioScreen } from './screens/CuestionarioScreen';
 
 export function FisicaHomeScreen() {
   const navigation = useNavigation();
+  const focused = useIsFocused();
   const { usuario } = useAuth();
-  const { data, loading, error, retry } = useRemoteData(`/contenidos/${APP_SLUG}`);
+  const { data, loading, error, retry } = useRemoteData(`/contenidos/${APP_SLUG}`, focused);
   const valid = data?.slug === APP_SLUG && Array.isArray(data?.unidades);
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -47,7 +48,9 @@ export function FisicaHomeScreen() {
                 <Text style={styles.tituloUnidad}>{unidad.titulo}</Text>
 
                 <Text style={styles.estadoUnidad}>
-                  {unidad.estado === 'ESTUDIADO' ? 'Completada' : 'En progreso'}
+                  {(unidad.estadoUnidad ?? unidad.estado) === 'ESTUDIADO'
+                    ? 'Completada'
+                    : 'En progreso'}
                 </Text>
               </View>
 
