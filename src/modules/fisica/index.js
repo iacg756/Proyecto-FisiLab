@@ -10,6 +10,24 @@ import { tieneCuestionario } from './services/cuestionarioService';
 
 export { default as CuestionarioScreen } from './screens/CuestionarioScreen';
 
+function etiquetaEstado(estado) {
+  if (estado === 'ESTUDIADO') return 'Estudiado';
+  if (estado === 'PENDIENTE') return 'Pendiente';
+  return 'Estado no informado';
+}
+
+function etiquetaEstadoUnidad(estado) {
+  if (estado === 'ESTUDIADO') return 'Completada';
+  if (estado === 'PENDIENTE') return 'En progreso';
+  return 'Estado no informado';
+}
+
+function estiloEstado(estado) {
+  if (estado === 'ESTUDIADO') return styles.estudiado;
+  if (estado === 'PENDIENTE') return styles.pendiente;
+  return styles.estadoNoInformado;
+}
+
 export function FisicaHomeScreen() {
   const navigation = useNavigation();
   const focused = useIsFocused();
@@ -47,10 +65,8 @@ export function FisicaHomeScreen() {
               <View style={styles.unidadHeader}>
                 <Text style={styles.tituloUnidad}>{unidad.titulo}</Text>
 
-                <Text style={styles.estadoUnidad}>
-                  {(unidad.estadoUnidad ?? unidad.estado) === 'ESTUDIADO'
-                    ? 'Completada'
-                    : 'En progreso'}
+                <Text style={estiloEstado(unidad.estadoUnidad ?? unidad.estado)}>
+                  {etiquetaEstadoUnidad(unidad.estadoUnidad ?? unidad.estado)}
                 </Text>
               </View>
 
@@ -74,12 +90,8 @@ export function FisicaHomeScreen() {
                       <View style={styles.leccionContenido}>
                         <Text style={styles.nombreLeccion}>{leccion.titulo}</Text>
 
-                        <Text
-                          style={
-                            leccion.estado === 'ESTUDIADO' ? styles.estudiado : styles.pendiente
-                          }
-                        >
-                          {leccion.estado === 'ESTUDIADO' ? 'Estudiado' : 'Pendiente'}
+                        <Text style={estiloEstado(leccion.estado)}>
+                          {etiquetaEstado(leccion.estado)}
                         </Text>
                       </View>
 
@@ -153,12 +165,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
 
-  estadoUnidad: {
-    fontSize: 14,
-    color: colors.primary,
-    fontWeight: '600',
-  },
-
   leccion: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -181,13 +187,18 @@ const styles = StyleSheet.create({
 
   estudiado: {
     fontSize: 16,
-    color: '#15803D',
+    color: colors.primary,
     fontWeight: '600',
   },
 
   pendiente: {
     fontSize: 16,
     color: colors.textSecondary,
+  },
+
+  estadoNoInformado: {
+    fontSize: 16,
+    color: colors.error,
   },
 
   tituloUnidad: {
