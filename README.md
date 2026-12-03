@@ -69,6 +69,26 @@ Validación: pruebas automatizadas de POST autenticado, regla de exclusión de c
 
 Prueba visual pendiente en Expo Go: abrir una lección pendiente sin cuestionario, marcarla y comprobar el estado; volver a la lista y revisar su progreso. Con la lección 3 de `alumno1` ya estudiada, comprobar que el botón queda deshabilitado y que el estado se conserva al reabrirla. Los escenarios de rechazo y las lecciones con cuestionario se cubren también en las pruebas automatizadas.
 
+## FIS-16 · Cursos asignados al docente
+
+El panel docente reutiliza `GET /docente/cursos` y muestra los cursos asignados en tarjetas de solo lectura. La navegación lo mantiene separado del estudiante; la pantalla también comprueba `DOCENTE` antes de montar la consulta. No hay botones ni peticiones para crear, editar o eliminar cursos.
+
+- La pantalla presenta carga, error con **Reintentar** y el estado **No tienes cursos asignados** cuando la respuesta contiene una lista vacía. El botón **Actualizar cursos** solo repite la consulta GET.
+- Se validan los identificadores, los nombres y la ausencia de IDs duplicados. Una respuesta incompleta se presenta como error, no como una lista vacía.
+- Cambiar de usuario descarta los cursos de la sesión anterior. Salir del panel cancela la lectura pendiente para no mostrar respuestas antiguas.
+- Un curso sin estudiantes sigue siendo un curso asignado y debe aparecer en la lista. Las vistas de alumnos y reportes corresponden a tarjetas posteriores, incluida FIS-17.
+
+Pruebas de FIS-16 y sesión: `node --test tests/docente.test.cjs tests/auth.test.cjs` (23 pruebas aprobadas). El conjunto completo se ejecuta con `npm test`. La base recibida ya presentaba dos fallos en `tests/cuestionario.test.cjs`, relacionados con expectativas anteriores al feedback; esta tarjeta no cambia el motor ni esas pruebas. La expectativa de rutas en autenticación se actualizó para incluir Progreso y Glosario, presentes en la base.
+
+La API real se verificó el 3 de diciembre de 2026: `profesor1` recibió **4to Medio A** y **4to Medio B**; `alumno1` recibió HTTP 403 al consultar el mismo endpoint. No se modificaron asignaciones para producir el estado vacío: ese caso se valida con respuestas controladas en las pruebas.
+
+Revisión visual pendiente en Expo Go:
+
+1. Iniciar sesión con `profesor1` y comprobar los cursos, el aviso de solo lectura y el botón de actualizar.
+2. Confirmar que no hay controles de crear, editar ni eliminar cursos.
+3. Cerrar sesión e ingresar con `alumno1`: debe abrir Física sin ofrecer el panel docente.
+4. Comprobar que un fallo de conexión muestra error y que **Reintentar** recupera la lista al volver la conexión.
+
 ## Documentación histórica de Virtu
 
 Lo siguiente describe la organización anterior del proyecto compartido. Para FisiLab prevalecen el CR-01 y las indicaciones anteriores; las restricciones antiguas sobre modificar únicamente el módulo de una materia no describen la integración actual de FIS-01/FIS-02.

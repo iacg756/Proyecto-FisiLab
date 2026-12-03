@@ -1,51 +1,96 @@
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing } from '../../config/theme';
-import ActionButton from '../../shared/components/ActionButton';
+import { ROLES } from '../../config/roles';
+import { colors, spacing, typography } from '../../config/theme';
+import Button from '../../shared/components/Button';
+import Card from '../../shared/components/Card';
 import { useAuth } from '../../shared/context/AuthContext';
+import { normalizarCursos } from '../../shared/features/teacher-dashboard/cursos';
 import useRemoteData from '../../shared/hooks/useRemoteData';
 
 export default function TeacherHomeScreen() {
   const { usuario } = useAuth();
+  // No se monta la consulta para otro rol, incluso si se abre esta pantalla directamente.
+  if (usuario?.rol !== ROLES.DOCENTE) {
+    return (
+      <View style={styles.accessDenied}>
+        <Text accessibilityRole="alert" style={styles.error}>
+          Acceso exclusivo para docentes.
+        </Text>
+      </View>
+    );
+  }
+  return <CursosDocente key={usuario.id} usuario={usuario} />;
+}
+
+function CursosDocente({ usuario }) {
   const { data, loading, error, retry } = useRemoteData('/docente/cursos');
-  const cursos = Array.isArray(data) ? data : data?.cursos;
+  const cursos = normalizarCursos(data);
+  const message = error || (cursos === null ? 'No se pudo interpretar la lista de cursos.' : '');
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Text accessibilityRole="header" style={styles.title}>
         Panel docente
       </Text>
       <Text style={styles.body}>Hola, {usuario.nombreCompleto}</Text>
-      <Text style={styles.body}>Cursos asignados · Solo lectura</Text>
+      <Text accessibilityRole="header" style={styles.heading}>
+        Cursos asignados
+      </Text>
+      <Text style={styles.body}>Consulta de solo lectura</Text>
       {loading ? (
-        <ActivityIndicator accessibilityLabel="Cargando cursos" />
-      ) : error ? (
+        <>
+          <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando cursos" />
+          <Text style={styles.body} accessibilityLiveRegion="polite">
+            Cargando tus cursos…
+          </Text>
+        </>
+      ) : message ? (
         <>
           <Text accessibilityRole="alert" style={styles.error}>
-            {error}
+            {message}
           </Text>
-          <ActionButton title="Reintentar" onPress={retry} />
-        </>
-      ) : !Array.isArray(cursos) ? (
-        <>
-          <Text style={styles.error}>No se pudo interpretar la lista de cursos.</Text>
-          <ActionButton title="Reintentar" onPress={retry} />
+          <Button title="Reintentar" onPress={retry} />
         </>
       ) : cursos.length === 0 ? (
-        <Text>No tienes cursos asignados.</Text>
+        <>
+          <Card style={styles.card}>
+            <Text style={styles.course}>No tienes cursos asignados.</Text>
+            <Text style={styles.body}>Cuando se te asigne un curso, aparecerá aquí.</Text>
+          </Card>
+          <Button title="Actualizar cursos" variant="secondary" onPress={retry} />
+        </>
       ) : (
-        cursos.map((curso) => (
-          <View key={curso.id} style={styles.card}>
-            <Text style={styles.course}>{curso.nombre}</Text>
-          </View>
-        ))
+        <>
+          {cursos.map((curso) => (
+            <Card
+              key={curso.id}
+              style={styles.card}
+              accessibilityLabel={`Curso ${curso.nombre.trim()}`}
+            >
+              <Text style={styles.course}>{curso.nombre.trim()}</Text>
+            </Card>
+          ))}
+          <Button title="Actualizar cursos" variant="secondary" onPress={retry} />
+        </>
       )}
     </ScrollView>
   );
 }
 const styles = StyleSheet.create({
   page: { flexGrow: 1, padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
-  title: { fontSize: 26, fontWeight: '700', color: colors.text },
-  body: { fontSize: 16, color: colors.textSecondary },
-  course: { fontSize: 18, fontWeight: '600', color: colors.text },
-  card: { padding: spacing.md, backgroundColor: colors.surface, borderRadius: 12 },
-  error: { color: colors.error },
+  accessDenied: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: spacing.lg,
+    backgroundColor: colors.background,
+  },
+  title: { fontSize: typography.title, fontWeight: typography.weights.bold, color: colors.text },
+  heading: {
+    fontSize: typography.subtitle,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+  },
+  body: { fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
+  course: { fontSize: typography.body, fontWeight: typography.weights.bold, color: colors.text },
+  card: { gap: spacing.sm },
+  error: { fontSize: typography.body, color: colors.error, lineHeight: 24 },
 });
