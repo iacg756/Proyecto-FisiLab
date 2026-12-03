@@ -65,3 +65,45 @@ export function normalizarEstudiantesCurso(data, cursoId) {
 export function formatearMetrica(value) {
   return value === null ? 'Sin notas' : value.toLocaleString('es-BO', { maximumFractionDigits: 2 });
 }
+
+function texto(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function conteo(value) {
+  const total = numero(value);
+  return Number.isSafeInteger(total) && total >= 0 ? total : null;
+}
+
+export function normalizarAuditoriaLeccion(data, estudianteId, leccionId) {
+  const nombre = texto(data?.estudiante?.nombreCompleto);
+  const titulo = texto(data?.leccion?.titulo);
+  if (
+    data?.estudiante?.id !== estudianteId ||
+    data?.leccion?.id !== leccionId ||
+    !nombre ||
+    !titulo
+  ) {
+    return null;
+  }
+  const nota = numero(data.notaVigente);
+  const preguntas = Array.isArray(data.detallePreguntas) ? data.detallePreguntas : [];
+  return {
+    nombre,
+    titulo,
+    notaVigente: nota !== null && nota >= 0 ? nota : null,
+    tieneCuestionario: data.tieneCuestionario,
+    aciertos: conteo(data.aciertosTotales),
+    errores: conteo(data.desaciertosTotales),
+    preguntas: preguntas
+      .filter((pregunta) => esIdValido(pregunta?.preguntaId) && texto(pregunta.enunciado))
+      .map((pregunta) => ({
+        id: pregunta.preguntaId,
+        enunciado: texto(pregunta.enunciado),
+        acerto: pregunta.acerto,
+        dada: texto(pregunta.respuestaDadaTexto),
+        correcta: texto(pregunta.respuestaCorrectaTexto),
+        solucion: texto(pregunta.solucionExplicacion),
+      })),
+  };
+}

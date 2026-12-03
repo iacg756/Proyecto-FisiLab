@@ -124,7 +124,7 @@ function abrirPantalla(request) {
         return [
           memoria[index],
           (value) => {
-            memoria[index] = value;
+            memoria[index] = typeof value === 'function' ? value(memoria[index]) : value;
           },
         ];
       },
@@ -213,7 +213,9 @@ test('no confirma sin selección y reintenta una confirmación únicamente con l
   pantalla.boton('Reintentar envío').onPress();
   await new Promise(setImmediate);
   assert.deepEqual(envios, Array(2).fill({ preguntaId: 1, opcionSeleccionadaId: 2 }));
-  assert.equal(pantalla.boton('Confirmar respuesta').disabled, true);
+  assert.ok(pantalla.boton('Reintentar envío'));
+  assert.match(pantalla.texto(), /ya ha sido confirmada/);
+  assert.ok(pantalla.opciones().every((opcion) => opcion.disabled));
   assert.equal(pantalla.opciones().length, 4);
 });
 
@@ -262,6 +264,7 @@ test('después de cinco respuestas muestra el resultado solo si finalizar tiene 
     pantalla.opciones()[0].onPress();
     pantalla.boton('Confirmar respuesta').onPress();
     await new Promise(setImmediate);
+    pantalla.boton(i === 4 ? 'Continuar a resultados' : 'Siguiente pregunta').onPress();
   }
   assert.deepEqual(
     respuestas.map(({ preguntaId }) => preguntaId),
@@ -272,4 +275,26 @@ test('después de cinco respuestas muestra el resultado solo si finalizar tiene 
   assert.doesNotMatch(pantalla.texto(), /Aciertos/);
   await pantalla.boton('Finalizar cuestionario').onPress();
   assert.match(pantalla.texto(), /Aciertos:.*3.*de.*5/);
+});
+
+test('el cuestionario informa rechazos HTTP y red caída sin abrir un intento ni mostrar aciertos', async () => {
+  for (const [status, message] of [
+    [401, /Vuelve a iniciar sesión/],
+    [403, /No tienes permiso/],
+    [404, /No se encontró/],
+    [null, /Revisa tu conexión/],
+  ]) {
+    const request = createApiClient({
+      fetchImpl: async () => {
+        if (status === null) throw new TypeError('Network request failed');
+        return { ok: false, status, json: async () => ({}) };
+      },
+    });
+    const pantalla = abrirPantalla(request);
+    await pantalla.boton('Iniciar cuestionario').onPress();
+    assert.match(pantalla.texto(), message);
+    assert.doesNotMatch(pantalla.texto(), /Aciertos/);
+    assert.equal(pantalla.opciones().length, 0);
+    assert.equal(pantalla.boton('Iniciar cuestionario').loading, false);
+  }
 });

@@ -29,7 +29,12 @@ function elementos(node, predicate) {
 // Ejecuta pantalla, ficha, validación y useRemoteData reales con transporte controlado.
 function abrirPantalla(
   request,
-  { usuario: initialUser = docente, params: initialParams = { cursoId: 1 }, detalle = false } = {},
+  {
+    usuario: initialUser = docente,
+    params: initialParams = { cursoId: 1 },
+    detalle = false,
+    reporte = false,
+  } = {},
 ) {
   let usuario = initialUser;
   let params = initialParams;
@@ -77,7 +82,11 @@ function abrirPantalla(
     },
   });
   const source = load('src/app/screens/CursoEstudiantesScreen.jsx');
-  const Screen = detalle ? source.EstudianteDetalleScreen : source.default;
+  const Screen = reporte
+    ? load('src/app/screens/EstudianteLeccionScreen.jsx').default
+    : detalle
+      ? source.EstudianteDetalleScreen
+      : source.default;
   function expand(tree) {
     if (Array.isArray(tree)) return tree.map(expand);
     if (!tree?.props) return tree;
@@ -86,7 +95,7 @@ function abrirPantalla(
     return { ...tree, props: { ...tree.props, children: expand(tree.props.children) } };
   }
   function render() {
-    const nextIdentity = `${usuario?.id}-${usuario?.rol}-${params?.cursoId}-${params?.estudianteId}`;
+    const nextIdentity = `${usuario?.id}-${usuario?.rol}-${params?.cursoId}-${params?.estudianteId}-${params?.leccionId}`;
     if (nextIdentity !== identity) {
       cleanup();
       memoria = [];
@@ -249,6 +258,147 @@ test('estudiante ausente en el curso no muestra una ficha de otro alumno', async
   assert.match(screen.text(), /El estudiante no está disponible en este curso/);
   assert.ok(!screen.text().includes('Estudiante de prueba'));
   assert.ok(screen.button('Reintentar'));
+});
+
+test('la ficha ofrece las lecciones de Física y abre el reporte del alumno y la lección elegidos', async () => {
+  const calls = [];
+  const screen = abrirPantalla(
+    async (url) => {
+      calls.push(url);
+      return url === '/contenidos/fisica'
+        ? { slug: 'fisica', unidades: [{ lecciones: [{ id: 8, titulo: 'Movimiento' }] }] }
+        : curso;
+    },
+    { detalle: true, params: { cursoId: 1, estudianteId: 2 } },
+  );
+  screen.render();
+  await settle();
+  screen.button('Ver lecciones de Física').onPress();
+  screen.render();
+  await settle();
+  screen.button('Movimiento').onPress();
+  assert.deepEqual(screen.navigations, [['EstudianteLeccion', { estudianteId: 2, leccionId: 8 }]]);
+  assert.deepEqual(calls, ['/docente/cursos/1/estudiantes', '/contenidos/fisica']);
+});
+
+const auditoria = {
+  estudiante: { id: 2, nombreCompleto: 'Estudiante de prueba' },
+  leccion: { id: 8, titulo: 'Movimiento' },
+  tieneCuestionario: true,
+  notaVigente: '4.60',
+  aciertosTotales: 3,
+  desaciertosTotales: 2,
+  detallePreguntas: [
+    {
+      preguntaId: 31,
+      enunciado: '¿Cuál es la unidad de velocidad?',
+      acerto: false,
+      respuestaDadaTexto: 's',
+      respuestaCorrectaTexto: 'm/s',
+    },
+  ],
+};
+const paramsAuditoria = { estudianteId: 2, leccionId: 8 };
+
+test('reporte consulta con JWT mediante GET y muestra nota vigente, aciertos y errores de solo lectura', async () => {
+  const { createApiClient } = createLoader()('src/shared/services/apiClient.js');
+  const calls = [];
+  const client = createApiClient({
+    fetchImpl: async (url, options) => {
+      calls.push([
+        new URL(url).pathname,
+        options.method,
+        options.headers.Authorization,
+        options.body,
+      ]);
+      return { ok: true, json: async () => ({ status: 'success', data: auditoria }) };
+    },
+  });
+  const screen = abrirPantalla((url, options) => client(url, { ...options, token: 'jwt-test' }), {
+    reporte: true,
+    params: paramsAuditoria,
+  });
+  screen.render();
+  await settle();
+  assert.deepEqual(calls, [
+    ['/api/docente/estudiantes/2/lecciones/8', 'GET', 'Bearer jwt-test', undefined],
+  ]);
+  assert.match(screen.text(), /Movimiento.*Estudiante de prueba.*Solo lectura/);
+  assert.match(screen.text(), /Nota vigente: 4,6.*Aciertos: 3.*Errores: 2/);
+  assert.match(screen.text(), /Incorrecta.*Respuesta del estudiante: s.*Respuesta correcta: m\/s/);
+  assert.equal(
+    screen.has((props) => typeof props.onChangeText === 'function'),
+    false,
+  );
+});
+
+test('reporte no consulta para un rol distinto de docente o IDs inválidos', async () => {
+  for (const options of [
+    { usuario: { id: 2, rol: 'ESTUDIANTE' }, params: paramsAuditoria },
+    { params: { ...paramsAuditoria, leccionId: 0 } },
+  ]) {
+    let calls = 0;
+    const screen = abrirPantalla(
+      async () => {
+        calls += 1;
+      },
+      { reporte: true, ...options },
+    );
+    assert.match(screen.text(), /Acceso exclusivo|lección válida/);
+    await settle();
+    assert.equal(calls, 0);
+  }
+});
+
+test('reporte distingue ceros de métricas ausentes y descarta datos de otro estudiante', async () => {
+  for (const [data, expected] of [
+    [{ ...auditoria, notaVigente: 0, aciertosTotales: 0 }, /Nota vigente: 0.*Aciertos: 0/],
+    [
+      {
+        ...auditoria,
+        tieneCuestionario: false,
+        notaVigente: null,
+        aciertosTotales: null,
+        desaciertosTotales: null,
+        detallePreguntas: null,
+      },
+      /Nota vigente: Sin notas.*Aciertos: No disponible.*Errores: No disponible/,
+    ],
+    [{ ...auditoria, estudiante: { ...auditoria.estudiante, id: 3 } }, /No se pudo interpretar/],
+  ]) {
+    const screen = abrirPantalla(async () => data, { reporte: true, params: paramsAuditoria });
+    screen.render();
+    await settle();
+    assert.match(screen.text(), expected);
+  }
+});
+
+test('reporte informa 403, 404 o red caída y permite volver a consultar', async () => {
+  const { createApiClient } = createLoader()('src/shared/services/apiClient.js');
+  for (const [status, expected] of [
+    [403, /No tienes permiso/],
+    [404, /No se encontró/],
+    [null, /Revisa tu conexión/],
+  ]) {
+    let calls = 0;
+    const client = createApiClient({
+      fetchImpl: async () => {
+        if (++calls > 1)
+          return { ok: true, json: async () => ({ status: 'success', data: auditoria }) };
+        if (status === null) throw new TypeError('Network request failed');
+        return { ok: false, status, json: async () => ({}) };
+      },
+    });
+    const screen = abrirPantalla(client, { reporte: true, params: paramsAuditoria });
+    screen.render();
+    await settle();
+    assert.match(screen.text(), expected);
+    assert.doesNotMatch(screen.text(), /Nota vigente/);
+    screen.button('Reintentar').onPress();
+    screen.render();
+    await settle();
+    assert.match(screen.text(), /Nota vigente: 4,6/);
+  }
 });
 
 test('solo DOCENTE accede a lista y detalle, sin peticiones para otros roles', async () => {

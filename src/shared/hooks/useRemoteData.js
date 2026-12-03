@@ -17,7 +17,14 @@ export default function useRemoteData(path, enabled = true) {
         },
         (error) => {
           if (!controller.signal.aborted)
-            setState({ loading: false, data: null, error: error.message });
+            setState({
+              loading: false,
+              data: null,
+              error:
+                typeof error?.message === 'string' && error.message
+                  ? error.message
+                  : 'No se pudo completar la consulta. Intenta nuevamente.',
+            });
         },
       );
     });

@@ -12,15 +12,17 @@ export function AuthProvider({ children }) {
   const [notice, setNotice] = useState('');
   const token = useRef(null);
   const version = useRef(0);
-  const pendingRemoval = useRef(null);
+  const tokenRemoval = useRef(null);
 
   const removeToken = useCallback(() => {
-    if (!pendingRemoval.current) {
-      pendingRemoval.current = authService.logout().finally(() => {
-        pendingRemoval.current = null;
+    if (!tokenRemoval.current) {
+      // Conserva el borrado exitoso hasta que exista otro token de sesión.
+      tokenRemoval.current = authService.logout().catch((error) => {
+        tokenRemoval.current = null;
+        throw error;
       });
     }
-    return pendingRemoval.current;
+    return tokenRemoval.current;
   }, []);
 
   const logout = useCallback(async () => {
@@ -41,6 +43,7 @@ export function AuthProvider({ children }) {
       if (version.current !== operation || !saved) return;
       const current = await authService.getMe(saved);
       if (version.current !== operation) return;
+      tokenRemoval.current = null;
       token.current = saved;
       setUsuario(current);
     } catch (error) {
@@ -77,6 +80,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (username, password) => {
     const result = await authService.login(username.trim(), password);
     version.current += 1;
+    tokenRemoval.current = null;
     token.current = result.token;
     setUsuario(result.usuario);
     setNotice('');

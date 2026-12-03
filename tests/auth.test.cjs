@@ -120,7 +120,7 @@ test('JWT rechazado por /auth/me no permite iniciar ni recuperar sesión', async
   }
 });
 
-test('logout y vencimiento simultáneos comparten un solo borrado del JWT', async () => {
+test('401 cierra la sesión y comparte un solo borrado del JWT si coincide con logout', async () => {
   const deletion = Promise.withResolvers();
   let deletions = 0;
   const loadProvider = createLoader({
@@ -141,21 +141,27 @@ test('logout y vencimiento simultáneos comparten un solo borrado del JWT', asyn
       },
     },
     [path.resolve(__dirname, '../src/shared/services/apiClient.js')]: {
-      apiRequest: async () => {
-        throw Object.assign(new Error('Sesión vencida'), { sessionExpired: true });
-      },
+      apiRequest: createApiClient({ fetchImpl: async () => response(401, {}) }),
     },
   });
   const { AuthProvider } = loadProvider('src/shared/context/AuthContext.jsx');
   const auth = AuthProvider({}).props.value;
   await auth.login('usuario', 'clave');
   const logout = auth.logout();
-  const request = assert.rejects(auth.request('/contenidos/fisica'), { sessionExpired: true });
+  const request = assert.rejects(auth.request('/contenidos/fisica'), {
+    status: 401,
+    sessionExpired: true,
+  });
   await Promise.resolve();
   deletion.resolve();
   await Promise.all([logout, request]);
   assert.equal(deletions, 1);
   await assert.rejects(auth.request('/contenidos/fisica'), /Inicia sesión/);
+
+  await auth.login('usuario', 'clave');
+  await assert.rejects(auth.request('/docente/estudiantes/2/lecciones/8'), { status: 401 });
+  assert.equal(deletions, 2);
+  await assert.rejects(auth.request('/docente/estudiantes/2/lecciones/8'), /Inicia sesión/);
 });
 
 test('fallo al guardar token no devuelve un login exitoso', async () => {
@@ -245,7 +251,7 @@ test('cada navegador registra únicamente las rutas de su rol', () => {
   );
   assert.deepEqual(
     teacher.props.children.map((screen) => screen.props.name),
-    ['Docente', 'CursoEstudiantes', 'EstudianteDetalle'],
+    ['Docente', 'CursoEstudiantes', 'EstudianteDetalle', 'EstudianteLeccion'],
   );
   const root = loader('src/navigation/AppNavigator.jsx').default;
   for (const [usuario, component] of [

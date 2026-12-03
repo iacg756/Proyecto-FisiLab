@@ -47,7 +47,11 @@ export default function CuestionarioScreen({ navigation, route }) {
     try {
       await accion();
     } catch (fallo) {
-      setError(fallo?.message || 'Ocurrió un error. Intenta nuevamente.');
+      setError(
+        typeof fallo?.message === 'string' && fallo.message
+          ? fallo.message
+          : 'Ocurrió un error. Intenta nuevamente.',
+      );
     } finally {
       operacion.current = false;
       setOcupado(false);
@@ -114,7 +118,12 @@ export default function CuestionarioScreen({ navigation, route }) {
     void ejecutar(async () => {
       // Si falla el HTTP, se conserva la misma opción para evitar cambiarla.
       setOpcionPendiente(opcion);
-      const respuesta = await responderCuestionario(request, intento.intentoId, pregunta.id, opcion);
+      const respuesta = await responderCuestionario(
+        request,
+        intento.intentoId,
+        pregunta.id,
+        opcion,
+      );
       setRetroalimentacion(respuesta);
       setOpcionPendiente(null);
     });
@@ -135,11 +144,17 @@ export default function CuestionarioScreen({ navigation, route }) {
 
   const terminadoPreguntas = intento && indice >= intento.preguntas.length;
   const puedeConfirmar = seleccion !== null && !ocupado && !retroalimentacion && !vencido;
+  const tituloIntento = intento?.leccion?.titulo ?? titulo;
+  const errores = Array.isArray(resultado?.retroalimentacion)
+    ? resultado.retroalimentacion.filter(
+        (r) => r?.acerto === false && Number.isSafeInteger(r.preguntaId),
+      )
+    : null;
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>
-        {intento?.leccion?.titulo || titulo || 'Cuestionario de Física'}
+        {(typeof tituloIntento === 'string' && tituloIntento) || 'Cuestionario de Física'}
       </Text>
       {segundos !== null && !resultado && (
         <Text style={styles.body}>Tiempo restante: {mostrarTiempo(segundos)}</Text>
@@ -147,8 +162,12 @@ export default function CuestionarioScreen({ navigation, route }) {
 
       {intento && !resultado && !vencido && pregunta && (
         <Card style={styles.card}>
-          <Text style={styles.body}>Pregunta {indice + 1} de {intento.preguntas.length}</Text>
-          <Text accessibilityRole="header" style={styles.question}>{pregunta.enunciado}</Text>
+          <Text style={styles.body}>
+            Pregunta {indice + 1} de {intento.preguntas.length}
+          </Text>
+          <Text accessibilityRole="header" style={styles.question}>
+            {pregunta.enunciado}
+          </Text>
           {pregunta.opciones.map((opcion) => {
             const seleccionada = opcion.id === seleccion;
             const bloqueada = ocupado || opcionPendiente !== null || !!retroalimentacion;
@@ -167,7 +186,12 @@ export default function CuestionarioScreen({ navigation, route }) {
           })}
           {retroalimentacion ? (
             <View style={styles.feedback}>
-              <Text style={[styles.question, { color: retroalimentacion.esCorrecta ? colors.primary : colors.error }]}>
+              <Text
+                style={[
+                  styles.question,
+                  { color: retroalimentacion.esCorrecta ? colors.primary : colors.error },
+                ]}
+              >
                 {retroalimentacion.esCorrecta ? '¡Respuesta correcta!' : 'Respuesta incorrecta'}
               </Text>
               {!retroalimentacion.esCorrecta && (
@@ -175,9 +199,10 @@ export default function CuestionarioScreen({ navigation, route }) {
                   Correcta: {textoOpcion(pregunta, retroalimentacion.opcionCorrectaId)}
                 </Text>
               )}
-              {!!retroalimentacion.explicacion && (
-                <Text style={styles.body}>{retroalimentacion.explicacion}</Text>
-              )}
+              {typeof retroalimentacion.explicacion === 'string' &&
+                !!retroalimentacion.explicacion && (
+                  <Text style={styles.body}>{retroalimentacion.explicacion}</Text>
+                )}
             </View>
           ) : (
             <Text style={styles.body}>
@@ -194,30 +219,43 @@ export default function CuestionarioScreen({ navigation, route }) {
           <Text accessibilityRole="header" style={styles.question}>
             {resultado.aprobado ? 'Cuestionario aprobado' : 'Cuestionario no aprobado'}
           </Text>
-          <Text style={styles.body}>Aciertos: {resultado.aciertos} de {resultado.totalPreguntas}</Text>
+          <Text style={styles.body}>
+            Aciertos: {resultado.aciertos} de {resultado.totalPreguntas}
+          </Text>
           <Text style={styles.body}>Calificación: {resultado.calificacion}</Text>
-          <Text accessibilityRole="header" style={styles.question}>Revisar errores</Text>
-          {(resultado.retroalimentacion || []).filter((r) => r.acerto === false).length === 0 ? (
+          <Text accessibilityRole="header" style={styles.question}>
+            Revisar errores
+          </Text>
+          {errores === null ? (
+            <Text style={styles.body}>El detalle de respuestas no está disponible.</Text>
+          ) : errores.length === 0 ? (
             <Text style={styles.body}>No hay respuestas incorrectas registradas.</Text>
           ) : (
-            (resultado.retroalimentacion || [])
-              .filter((r) => r.acerto === false)
-              .map((r) => {
-                const p = intento?.preguntas.find((item) => item.id === r.preguntaId);
-                return (
-                  <View key={r.preguntaId} style={styles.errorItem}>
-                    <Text style={styles.optionText}>{r.enunciado || p?.enunciado || `Pregunta ${r.preguntaId}`}</Text>
-                    <Text style={styles.body}>Tu respuesta: {textoOpcion(p, r.opcionSeleccionadaId)}</Text>
-                    <Text style={styles.body}>Correcta: {textoOpcion(p, r.opcionCorrectaId)}</Text>
-                    {!!r.solucion && <Text style={styles.body}>Solución: {r.solucion}</Text>}
-                  </View>
-                );
-              })
+            errores.map((r) => {
+              const p = intento?.preguntas.find((item) => item.id === r.preguntaId);
+              const enunciado = typeof r.enunciado === 'string' ? r.enunciado : p?.enunciado;
+              return (
+                <View key={r.preguntaId} style={styles.errorItem}>
+                  <Text style={styles.optionText}>{enunciado || `Pregunta ${r.preguntaId}`}</Text>
+                  <Text style={styles.body}>
+                    Tu respuesta: {textoOpcion(p, r.opcionSeleccionadaId)}
+                  </Text>
+                  <Text style={styles.body}>Correcta: {textoOpcion(p, r.opcionCorrectaId)}</Text>
+                  {typeof r.solucion === 'string' && !!r.solucion && (
+                    <Text style={styles.body}>Solución: {r.solucion}</Text>
+                  )}
+                </View>
+              );
+            })
           )}
         </Card>
       )}
 
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      {!!error && (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
 
       {resultado ? (
         <>
@@ -231,11 +269,16 @@ export default function CuestionarioScreen({ navigation, route }) {
         </>
       ) : vencido || terminadoPreguntas ? (
         <>
-          <Text style={styles.body}>{vencido ? 'Se agotó el tiempo.' : 'Respuestas enviadas.'}</Text>
+          <Text style={styles.body}>
+            {vencido ? 'Se agotó el tiempo.' : 'Respuestas enviadas.'}
+          </Text>
           <Button title="Finalizar cuestionario" loading={ocupado} onPress={finalizar} />
         </>
       ) : retroalimentacion ? (
-        <Button title={indice === 4 ? 'Continuar a resultados' : 'Siguiente pregunta'} onPress={avanzar} />
+        <Button
+          title={indice === 4 ? 'Continuar a resultados' : 'Siguiente pregunta'}
+          onPress={avanzar}
+        />
       ) : (
         <Button
           title={opcionPendiente === null ? 'Confirmar respuesta' : 'Reintentar envío'}
@@ -253,7 +296,11 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   card: { gap: spacing.md },
   title: { color: colors.text, fontSize: typography.title, fontWeight: typography.weights.bold },
-  question: { color: colors.text, fontSize: typography.subtitle, fontWeight: typography.weights.bold },
+  question: {
+    color: colors.text,
+    fontSize: typography.subtitle,
+    fontWeight: typography.weights.bold,
+  },
   body: { color: colors.textSecondary, fontSize: typography.body },
   option: {
     minHeight: 48,
@@ -265,7 +312,17 @@ const styles = StyleSheet.create({
   },
   selected: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.background },
   optionText: { color: colors.text, fontSize: typography.body },
-  feedback: { padding: spacing.md, gap: spacing.sm, borderRadius: radius.md, backgroundColor: colors.background },
-  errorItem: { paddingVertical: spacing.md, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  feedback: {
+    padding: spacing.md,
+    gap: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.background,
+  },
+  errorItem: {
+    paddingVertical: spacing.md,
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   error: { color: colors.error, fontSize: typography.body },
 });

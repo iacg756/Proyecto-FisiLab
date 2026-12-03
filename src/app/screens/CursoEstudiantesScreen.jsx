@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { APP_SLUG } from '../../config/appConfig';
 import { ROLES } from '../../config/roles';
 import { colors, spacing, typography } from '../../config/theme';
 import Button from '../../shared/components/Button';
@@ -50,6 +52,7 @@ export function EstudianteDetalleScreen(props) {
 
 function EstudiantesCurso({ cursoId, estudianteId, navigation }) {
   const { data, loading, error, retry } = useRemoteData(`/docente/cursos/${cursoId}/estudiantes`);
+  const [verLecciones, setVerLecciones] = useState(false);
   const curso = normalizarEstudiantesCurso(data, cursoId);
   const estudiante = curso?.estudiantes.find((item) => item.estudianteId === estudianteId);
   const message =
@@ -91,7 +94,14 @@ function EstudiantesCurso({ cursoId, estudianteId, navigation }) {
       <Text style={styles.heading}>{curso.curso.nombre.trim()}</Text>
       <Text style={styles.body}>Avance y promedio generales · Solo lectura</Text>
       {estudianteId ? (
-        <FichaEstudiante estudiante={estudiante} />
+        <>
+          <FichaEstudiante estudiante={estudiante} />
+          {verLecciones ? (
+            <LeccionesDeFisica estudianteId={estudianteId} navigation={navigation} />
+          ) : (
+            <Button title="Ver lecciones de Física" onPress={() => setVerLecciones(true)} />
+          )}
+        </>
       ) : curso.estudiantes.length === 0 ? (
         <Card style={styles.card}>
           <Text style={styles.heading}>Este curso no tiene estudiantes.</Text>
@@ -121,6 +131,48 @@ function EstudiantesCurso({ cursoId, estudianteId, navigation }) {
         />
       )}
     </ScrollView>
+  );
+}
+
+function LeccionesDeFisica({ estudianteId, navigation }) {
+  const { data, loading, error, retry } = useRemoteData(`/contenidos/${APP_SLUG}`);
+  if (loading) {
+    return (
+      <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando lecciones de Física" />
+    );
+  }
+  if (error || data?.slug !== APP_SLUG || !Array.isArray(data.unidades)) {
+    return (
+      <>
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error || 'No se pudo interpretar la lista de lecciones de Física.'}
+        </Text>
+        <Button title="Reintentar lecciones" onPress={retry} />
+      </>
+    );
+  }
+  const lecciones = data.unidades
+    .flatMap((unidad) => (Array.isArray(unidad?.lecciones) ? unidad.lecciones : []))
+    .filter(
+      (leccion) =>
+        esIdValido(leccion?.id) && typeof leccion.titulo === 'string' && leccion.titulo.trim(),
+    );
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.heading}>
+        Reportes por lección de Física
+      </Text>
+      {lecciones.length === 0 && <Text style={styles.body}>No hay lecciones disponibles.</Text>}
+      {lecciones.map(({ id, titulo }) => (
+        <Button
+          key={id}
+          title={titulo.trim()}
+          accessibilityLabel={`Ver reporte de ${titulo.trim()}`}
+          variant="secondary"
+          onPress={() => navigation.navigate('EstudianteLeccion', { estudianteId, leccionId: id })}
+        />
+      ))}
+    </>
   );
 }
 
