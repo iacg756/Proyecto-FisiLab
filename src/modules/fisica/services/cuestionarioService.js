@@ -15,6 +15,7 @@ function tieneIdsUnicos(items) {
 }
 
 function esPreguntaValida(pregunta) {
+  if (!pregunta || typeof pregunta !== 'object') return false;
   const { enunciado, opciones } = pregunta;
   return (
     tieneTexto(enunciado) &&
@@ -26,7 +27,7 @@ function esPreguntaValida(pregunta) {
 }
 
 export function tieneCuestionario(leccion) {
-  return leccion.tieneCuestionario === true && esId(leccion.cuestionarioId);
+  return leccion?.tieneCuestionario === true && esId(leccion.cuestionarioId);
 }
 
 export async function iniciarCuestionario(request, cuestionarioId) {
@@ -51,24 +52,20 @@ export async function iniciarCuestionario(request, cuestionarioId) {
 }
 
 export async function responderCuestionario(request, intentoId, preguntaId, opcionSeleccionadaId) {
-  const body = { preguntaId, opcionSeleccionadaId };
-  try {
-    const respuesta = await request(`/intentos/${intentoId}/responder`, { body });
-    if (respuesta?.preguntaId !== preguntaId || typeof respuesta.esCorrecta !== 'boolean') {
-      throw new Error('No se pudo verificar la respuesta. Reintenta con la misma opción.');
-    }
-  } catch (error) {
-    // La API confirma que ya existe una respuesta aunque se haya perdido la primera respuesta HTTP.
-    if (
-      error.status !== 400 ||
-      error.message !== 'Esta pregunta ya ha sido confirmada y no puede ser modificada'
-    ) {
-      throw error;
-    }
+  if (!esId(intentoId) || !esId(preguntaId) || !esId(opcionSeleccionadaId)) {
+    throw new Error('No se puede confirmar una respuesta inválida.');
   }
+  const respuesta = await request(`/intentos/${intentoId}/responder`, {
+    body: { preguntaId, opcionSeleccionadaId },
+  });
+  if (respuesta?.preguntaId !== preguntaId || typeof respuesta.esCorrecta !== 'boolean') {
+    throw new Error('No se pudo verificar la respuesta. No avances sin confirmación.');
+  }
+  return respuesta;
 }
 
 export async function finalizarCuestionario(request, intentoId) {
+  if (!esId(intentoId)) throw new Error('No existe un intento válido.');
   const resultado = await request(`/intentos/${intentoId}/finalizar`, { body: {} });
   if (
     resultado?.intentoId !== intentoId ||

@@ -1,11 +1,12 @@
+
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { APP_SLUG } from '../../config/appConfig';
 import { colors, spacing } from '../../config/theme';
 import ActionButton from '../../shared/components/ActionButton';
 import Button from '../../shared/components/Button';
 import { useAuth } from '../../shared/context/AuthContext';
 import useRemoteData from '../../shared/hooks/useRemoteData';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { tieneCuestionario } from './services/cuestionarioService';
 
 export { default as CuestionarioScreen } from './screens/CuestionarioScreen';
@@ -32,14 +33,24 @@ export function FisicaHomeScreen() {
   const navigation = useNavigation();
   const focused = useIsFocused();
   const { usuario } = useAuth();
-  const { data, loading, error, retry } = useRemoteData(`/contenidos/${APP_SLUG}`, focused);
+
+  const { data, loading, error, retry } = useRemoteData(
+    `/contenidos/${APP_SLUG}`,
+    focused
+  );
+
   const valid = data?.slug === APP_SLUG && Array.isArray(data?.unidades);
+
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Text accessibilityRole="header" style={styles.title}>
         Física
       </Text>
-      <Text style={styles.body}>Hola, {usuario.nombreCompleto}</Text>
+
+      <Text style={styles.body}>
+        Hola, {usuario.nombreCompleto}
+      </Text>
+
       {loading ? (
         <ActivityIndicator accessibilityLabel="Cargando Física" />
       ) : error ? (
@@ -51,34 +62,77 @@ export function FisicaHomeScreen() {
         </>
       ) : !valid ? (
         <>
-          <Text style={styles.error}>No se pudo interpretar el contenido de Física.</Text>
+          <Text style={styles.error}>
+            No se pudo interpretar el contenido de Física.
+          </Text>
           <ActionButton title="Reintentar" onPress={retry} />
         </>
       ) : (
         <>
-          {!!data.resumen && <Text style={styles.body}>{data.resumen}</Text>}
+          {!!data.resumen && (
+            <Text style={styles.body}>
+              {data.resumen}
+            </Text>
+          )}
+
+          {/* FIS-14: Progreso del estudiante */}
+          <Button
+            title="Ver mi progreso"
+            variant="secondary"
+            onPress={() => navigation.navigate('Progreso')}
+          />
+
+          {/* FIS-15: Glosario de Física */}
+          <Button
+            title="Abrir glosario de Física"
+            variant="secondary"
+            onPress={() => navigation.navigate('Glosario')}
+          />
+
           <Text style={styles.heading}>Unidades</Text>
-          {data.unidades.length === 0 && <Text>Aún no hay unidades disponibles.</Text>}
+
+          {data.unidades.length === 0 && (
+            <Text style={styles.body}>
+              Aún no hay unidades disponibles.
+            </Text>
+          )}
 
           {data.unidades.map((unidad) => (
             <View key={unidad.id} style={styles.card}>
               <View style={styles.unidadHeader}>
-                <Text style={styles.tituloUnidad}>{unidad.titulo}</Text>
+                <Text style={styles.tituloUnidad}>
+                  {unidad.titulo}
+                </Text>
 
-                <Text style={estiloEstado(unidad.estadoUnidad ?? unidad.estado)}>
-                  {etiquetaEstadoUnidad(unidad.estadoUnidad ?? unidad.estado)}
+                <Text
+                  style={estiloEstado(
+                    unidad.estadoUnidad ?? unidad.estado
+                  )}
+                >
+                  {etiquetaEstadoUnidad(
+                    unidad.estadoUnidad ?? unidad.estado
+                  )}
                 </Text>
               </View>
 
-              {!!unidad.descripcion && <Text style={styles.body}>{unidad.descripcion}</Text>}
+              {!!unidad.descripcion && (
+                <Text style={styles.body}>
+                  {unidad.descripcion}
+                </Text>
+              )}
 
               {(unidad.lecciones || []).length === 0 ? (
-                <Text style={styles.body}>No hay lecciones disponibles.</Text>
+                <Text style={styles.body}>
+                  No hay lecciones disponibles.
+                </Text>
               ) : (
                 (unidad.lecciones || []).map((leccion) => (
                   <View key={leccion.id}>
                     <Pressable
-                      style={({ pressed }) => [styles.leccion, pressed && styles.leccionPresionada]}
+                      style={({ pressed }) => [
+                        styles.leccion,
+                        pressed && styles.leccionPresionada,
+                      ]}
                       accessibilityRole="button"
                       accessibilityLabel={`Abrir lección ${leccion.titulo}`}
                       onPress={() =>
@@ -88,7 +142,9 @@ export function FisicaHomeScreen() {
                       }
                     >
                       <View style={styles.leccionContenido}>
-                        <Text style={styles.nombreLeccion}>{leccion.titulo}</Text>
+                        <Text style={styles.nombreLeccion}>
+                          {leccion.titulo}
+                        </Text>
 
                         <Text style={estiloEstado(leccion.estado)}>
                           {etiquetaEstado(leccion.estado)}
@@ -97,6 +153,7 @@ export function FisicaHomeScreen() {
 
                       <Text style={styles.flecha}>›</Text>
                     </Pressable>
+
                     {tieneCuestionario(leccion) && (
                       <Button
                         title="Abrir cuestionario"

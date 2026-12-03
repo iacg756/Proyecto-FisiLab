@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, spacing, typography } from '../../../config/theme';
 import Button from '../../../shared/components/Button';
@@ -19,6 +19,10 @@ function mostrarTiempo(segundos) {
   return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;
 }
 
+function textoOpcion(pregunta, opcionId) {
+  return pregunta?.opciones?.find((opcion) => opcion.id === opcionId)?.texto ?? 'No disponible';
+}
+
 export default function CuestionarioScreen({ navigation, route }) {
   const { request } = useAuth();
   const { cuestionarioId, titulo } = route.params ?? {};
@@ -28,11 +32,11 @@ export default function CuestionarioScreen({ navigation, route }) {
   const [indice, setIndice] = useState(0);
   const [seleccion, setSeleccion] = useState(null);
   const [opcionPendiente, setOpcionPendiente] = useState(null);
+  const [retroalimentacion, setRetroalimentacion] = useState(null);
   const [resultado, setResultado] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const operacion = useRef(false);
-  const siguienteIndice = useRef(0);
   const finalizacionSolicitada = useRef(false);
 
   const ejecutar = useCallback(async (accion) => {
@@ -42,8 +46,8 @@ export default function CuestionarioScreen({ navigation, route }) {
     setError('');
     try {
       await accion();
-    } catch (error) {
-      setError(error.message);
+    } catch (fallo) {
+      setError(fallo?.message || 'Ocurrió un error. Intenta nuevamente.');
     } finally {
       operacion.current = false;
       setOcupado(false);
@@ -52,22 +56,34 @@ export default function CuestionarioScreen({ navigation, route }) {
 
   const iniciar = () =>
     ejecutar(async () => {
-      const nuevoIntento = await iniciarCuestionario(request, cuestionarioId);
-      const duracion = nuevoIntento.tiempoLimiteSegundos;
+      const nuevo = await iniciarCuestionario(request, cuestionarioId);
+      const duracion = nuevo.tiempoLimiteSegundos;
+      setIntento(nuevo);
+      setIndice(0);
+      setSeleccion(null);
+      setOpcionPendiente(null);
+      setRetroalimentacion(null);
+      setResultado(null);
+      finalizacionSolicitada.current = false;
       if (Number.isSafeInteger(duracion) && duracion > 0) {
         setLimite(Date.now() + duracion * 1000);
         setSegundos(duracion);
+      } else {
+        setLimite(null);
+        setSegundos(null);
       }
-      setIntento(nuevoIntento);
     });
 
-  const pregunta = intento?.preguntas[indice];
+  const pregunta = intento?.preguntas?.[indice];
   const vencido = segundos === 0;
   const finalizar = useCallback(
     () =>
       ejecutar(async () => {
+        if (!intento) return;
+        // Si el backend rechaza un intento incompleto por tiempo, dejamos reintentar.
+        const final = await finalizarCuestionario(request, intento.intentoId);
         finalizacionSolicitada.current = true;
-        setResultado(await finalizarCuestionario(request, intento.intentoId));
+        setResultado(final);
       }),
     [ejecutar, intento, request],
   );
@@ -80,55 +96,62 @@ export default function CuestionarioScreen({ navigation, route }) {
 
   useEffect(() => {
     if (!intento || !vencido || ocupado || resultado || finalizacionSolicitada.current) return;
-    const tarea = setTimeout(() => {
-      if (!finalizacionSolicitada.current) void finalizar();
-    }, 0);
-    return () => clearTimeout(tarea);
-  }, [intento, vencido, ocupado, resultado, finalizar]);
+    finalizacionSolicitada.current = true;
+    // Un único intento automático; si falla, el botón permite reintentar manualmente.
+    void ejecutar(async () => {
+      setResultado(await finalizarCuestionario(request, intento.intentoId));
+    });
+  }, [intento, vencido, ocupado, resultado, ejecutar, request]);
 
   function confirmar() {
     const opcion = opcionPendiente ?? seleccion;
-    if (!pregunta || opcion === null || indice !== siguienteIndice.current) return;
+    if (!pregunta || opcion === null || retroalimentacion || operacion.current || vencido) return;
     if (limite !== null && segundosRestantes(limite) === 0) {
       setSegundos(0);
       return;
     }
 
     void ejecutar(async () => {
-      // Si se pierde la respuesta HTTP, el reintento conserva exactamente la misma opción.
+      // Si falla el HTTP, se conserva la misma opción para evitar cambiarla.
       setOpcionPendiente(opcion);
-      await responderCuestionario(request, intento.intentoId, pregunta.id, opcion);
-      siguienteIndice.current += 1;
-      setIndice(siguienteIndice.current);
-      setSeleccion(null);
+      const respuesta = await responderCuestionario(request, intento.intentoId, pregunta.id, opcion);
+      setRetroalimentacion(respuesta);
       setOpcionPendiente(null);
     });
   }
 
+  function avanzar() {
+    if (!retroalimentacion || ocupado || vencido) return;
+    setIndice((actual) => actual + 1);
+    setSeleccion(null);
+    setRetroalimentacion(null);
+    setOpcionPendiente(null);
+  }
+
   function seleccionar(opcionId) {
-    if (operacion.current || opcionPendiente !== null || indice !== siguienteIndice.current) return;
+    if (ocupado || opcionPendiente !== null || retroalimentacion || vencido) return;
     setSeleccion(opcionId);
   }
 
+  const terminadoPreguntas = intento && indice >= intento.preguntas.length;
+  const puedeConfirmar = seleccion !== null && !ocupado && !retroalimentacion && !vencido;
+
   return (
-    <ScrollView key={pregunta?.id} style={styles.page} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={styles.title}>
         {intento?.leccion?.titulo || titulo || 'Cuestionario de Física'}
       </Text>
       {segundos !== null && !resultado && (
         <Text style={styles.body}>Tiempo restante: {mostrarTiempo(segundos)}</Text>
       )}
+
       {intento && !resultado && !vencido && pregunta && (
         <Card style={styles.card}>
-          <Text style={styles.body}>
-            Pregunta {indice + 1} de {intento.preguntas.length}
-          </Text>
-          <Text accessibilityRole="header" style={styles.question}>
-            {pregunta.enunciado}
-          </Text>
+          <Text style={styles.body}>Pregunta {indice + 1} de {intento.preguntas.length}</Text>
+          <Text accessibilityRole="header" style={styles.question}>{pregunta.enunciado}</Text>
           {pregunta.opciones.map((opcion) => {
             const seleccionada = opcion.id === seleccion;
-            const bloqueada = ocupado || opcionPendiente !== null;
+            const bloqueada = ocupado || opcionPendiente !== null || !!retroalimentacion;
             return (
               <Pressable
                 key={opcion.id}
@@ -142,47 +165,81 @@ export default function CuestionarioScreen({ navigation, route }) {
               </Pressable>
             );
           })}
-          <Text style={styles.body}>
-            {opcionPendiente === null
-              ? 'Después de confirmar, no podrás cambiar tu respuesta.'
-              : 'La opción queda bloqueada. Si falla el envío, reintenta con la misma opción.'}
-          </Text>
+          {retroalimentacion ? (
+            <View style={styles.feedback}>
+              <Text style={[styles.question, { color: retroalimentacion.esCorrecta ? colors.primary : colors.error }]}>
+                {retroalimentacion.esCorrecta ? '¡Respuesta correcta!' : 'Respuesta incorrecta'}
+              </Text>
+              {!retroalimentacion.esCorrecta && (
+                <Text style={styles.body}>
+                  Correcta: {textoOpcion(pregunta, retroalimentacion.opcionCorrectaId)}
+                </Text>
+              )}
+              {!!retroalimentacion.explicacion && (
+                <Text style={styles.body}>{retroalimentacion.explicacion}</Text>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.body}>
+              {opcionPendiente === null
+                ? 'Después de confirmar, no podrás cambiar tu respuesta.'
+                : 'La opción queda bloqueada. Si falla el envío, no elijas otra opción.'}
+            </Text>
+          )}
         </Card>
       )}
+
       {resultado && (
         <Card style={styles.card}>
           <Text accessibilityRole="header" style={styles.question}>
             {resultado.aprobado ? 'Cuestionario aprobado' : 'Cuestionario no aprobado'}
           </Text>
-          <Text style={styles.body}>
-            Aciertos: {resultado.aciertos} de {resultado.totalPreguntas}
-          </Text>
+          <Text style={styles.body}>Aciertos: {resultado.aciertos} de {resultado.totalPreguntas}</Text>
           <Text style={styles.body}>Calificación: {resultado.calificacion}</Text>
+          <Text accessibilityRole="header" style={styles.question}>Revisar errores</Text>
+          {(resultado.retroalimentacion || []).filter((r) => r.acerto === false).length === 0 ? (
+            <Text style={styles.body}>No hay respuestas incorrectas registradas.</Text>
+          ) : (
+            (resultado.retroalimentacion || [])
+              .filter((r) => r.acerto === false)
+              .map((r) => {
+                const p = intento?.preguntas.find((item) => item.id === r.preguntaId);
+                return (
+                  <View key={r.preguntaId} style={styles.errorItem}>
+                    <Text style={styles.optionText}>{r.enunciado || p?.enunciado || `Pregunta ${r.preguntaId}`}</Text>
+                    <Text style={styles.body}>Tu respuesta: {textoOpcion(p, r.opcionSeleccionadaId)}</Text>
+                    <Text style={styles.body}>Correcta: {textoOpcion(p, r.opcionCorrectaId)}</Text>
+                    {!!r.solucion && <Text style={styles.body}>Solución: {r.solucion}</Text>}
+                  </View>
+                );
+              })
+          )}
         </Card>
       )}
-      {!!error && (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
+
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+
       {resultado ? (
-        <Button title="Volver a Física" onPress={() => navigation.goBack()} />
+        <>
+          <Button title="Reintentar cuestionario" loading={ocupado} onPress={iniciar} />
+          <Button title="Volver a Física" variant="secondary" onPress={() => navigation.goBack()} />
+        </>
       ) : !intento ? (
         <>
           <Text style={styles.body}>Responde cinco preguntas de opción única.</Text>
           <Button title="Iniciar cuestionario" loading={ocupado} onPress={iniciar} />
         </>
-      ) : vencido || !pregunta ? (
+      ) : vencido || terminadoPreguntas ? (
         <>
-          <Text style={styles.body}>
-            {vencido ? 'Se agotó el tiempo.' : 'Respuestas enviadas.'}
-          </Text>
+          <Text style={styles.body}>{vencido ? 'Se agotó el tiempo.' : 'Respuestas enviadas.'}</Text>
           <Button title="Finalizar cuestionario" loading={ocupado} onPress={finalizar} />
         </>
+      ) : retroalimentacion ? (
+        <Button title={indice === 4 ? 'Continuar a resultados' : 'Siguiente pregunta'} onPress={avanzar} />
       ) : (
         <Button
           title={opcionPendiente === null ? 'Confirmar respuesta' : 'Reintentar envío'}
-          disabled={seleccion === null}
+          disabled={!puedeConfirmar}
           loading={ocupado}
           onPress={confirmar}
         />
@@ -196,11 +253,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.md },
   card: { gap: spacing.md },
   title: { color: colors.text, fontSize: typography.title, fontWeight: typography.weights.bold },
-  question: {
-    color: colors.text,
-    fontSize: typography.subtitle,
-    fontWeight: typography.weights.bold,
-  },
+  question: { color: colors.text, fontSize: typography.subtitle, fontWeight: typography.weights.bold },
   body: { color: colors.textSecondary, fontSize: typography.body },
   option: {
     minHeight: 48,
@@ -212,5 +265,7 @@ const styles = StyleSheet.create({
   },
   selected: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.background },
   optionText: { color: colors.text, fontSize: typography.body },
+  feedback: { padding: spacing.md, gap: spacing.sm, borderRadius: radius.md, backgroundColor: colors.background },
+  errorItem: { paddingVertical: spacing.md, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
   error: { color: colors.error, fontSize: typography.body },
 });
