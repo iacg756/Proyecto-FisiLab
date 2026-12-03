@@ -54,9 +54,15 @@ export async function responderCuestionario(request, intentoId, preguntaId, opci
   const body = { preguntaId, opcionSeleccionadaId };
   try {
     const respuesta = await request(`/intentos/${intentoId}/responder`, { body });
-    if (respuesta?.preguntaId !== preguntaId || typeof respuesta.esCorrecta !== 'boolean') {
+    if (
+      respuesta?.preguntaId !== preguntaId ||
+      typeof respuesta.esCorrecta !== 'boolean' ||
+      !tieneTexto(respuesta.explicacion) ||
+      !esId(respuesta.opcionCorrectaId)
+    ) {
       throw new Error('No se pudo verificar la respuesta. Reintenta con la misma opción.');
     }
+    return respuesta;
   } catch (error) {
     // La API confirma que ya existe una respuesta aunque se haya perdido la primera respuesta HTTP.
     if (
@@ -65,6 +71,8 @@ export async function responderCuestionario(request, intentoId, preguntaId, opci
     ) {
       throw error;
     }
+
+    return { preguntaId, confirmacionDuplicada: true };
   }
 }
 
@@ -77,7 +85,16 @@ export async function finalizarCuestionario(request, intentoId) {
     resultado.aciertos < 0 ||
     resultado.aciertos > TOTAL_PREGUNTAS ||
     !Number.isFinite(resultado.calificacion) ||
-    typeof resultado.aprobado !== 'boolean'
+    typeof resultado.aprobado !== 'boolean' ||
+    resultado.aprobado !== resultado.aciertos >= 4 ||
+    !Array.isArray(resultado.retroalimentacion) ||
+    !resultado.retroalimentacion.every(
+      (item) =>
+        esId(item?.preguntaId) &&
+        typeof item.acerto === 'boolean' &&
+        esId(item.opcionCorrectaId) &&
+        tieneTexto(item.solucion),
+    )
   ) {
     throw new Error('La API no devolvió un resultado válido. Intenta finalizar nuevamente.');
   }
