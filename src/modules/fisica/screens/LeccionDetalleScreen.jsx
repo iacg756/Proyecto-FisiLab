@@ -9,6 +9,12 @@ import useRemoteData from '../../../shared/hooks/useRemoteData';
 import { tieneCuestionario } from '../services/cuestionarioService';
 import { marcarLeccionEstudiada } from '../services/leccionService';
 
+function textoEstado(estado) {
+  if (estado === 'ESTUDIADO') return 'Estado: Estudiado';
+  if (estado === 'PENDIENTE') return 'Estado: Pendiente';
+  return 'Estado: No informado';
+}
+
 export default function LeccionDetalleScreen({ route, navigation }) {
   const leccionId = route.params?.leccionId;
   if (!Number.isSafeInteger(leccionId) || leccionId <= 0) {
@@ -99,7 +105,7 @@ function LeccionDetalle({ leccionId, navigation }) {
         {data.titulo}
       </Text>
       <Text style={styles.body} accessibilityLiveRegion="polite">
-        {estado === 'ESTUDIADO' ? 'Estado: Estudiado' : 'Estado: Pendiente'}
+        {textoEstado(estado)}
       </Text>
       <Card style={styles.section}>
         <Text accessibilityRole="header" style={styles.heading}>
