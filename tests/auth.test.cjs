@@ -243,7 +243,10 @@ test('cada navegador registra únicamente las rutas de su rol', () => {
     student.props.children.map((screen) => screen.props.name),
     ['Fisica', 'LeccionDetalle', 'Cuestionario', 'Progreso', 'Glosario'],
   );
-  assert.equal(teacher.props.children.props.name, 'Docente');
+  assert.deepEqual(
+    teacher.props.children.map((screen) => screen.props.name),
+    ['Docente', 'CursoEstudiantes', 'EstudianteDetalle'],
+  );
   const root = loader('src/navigation/AppNavigator.jsx').default;
   for (const [usuario, component] of [
     [null, 'AuthNavigator'],

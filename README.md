@@ -89,6 +89,29 @@ Revisión visual pendiente en Expo Go:
 3. Cerrar sesión e ingresar con `alumno1`: debe abrir Física sin ofrecer el panel docente.
 4. Comprobar que un fallo de conexión muestra error y que **Reintentar** recupera la lista al volver la conexión.
 
+## FIS-17 · Estudiantes por curso y avance
+
+En cada curso del panel docente, **Ver estudiantes** abre `CursoEstudiantes` con su `cursoId` y consulta `GET /docente/cursos/:cursoId/estudiantes`. Se muestran nombre, usuario, porcentaje de avance, promedio y unidades estudiadas. Los indicadores se presentan como generales: no se recalculan ni se atribuyen exclusivamente a Física.
+
+- **Ver detalle** abre `EstudianteDetalle` con los identificadores de curso y estudiante. La ficha consulta nuevamente el curso y selecciona al alumno devuelto por la API; no confía en notas pasadas como parámetros ni usa un endpoint de estudiante inexistente.
+- La ficha muestra información general del alumno. El desglose de aciertos por lección requiere otra tarjeta y no forma parte de FIS-17.
+- Lista y detalle son exclusivos de `DOCENTE`, en modo solo lectura. Un curso vacío muestra **Este curso no tiene estudiantes**, con opción de actualizar.
+- Un avance de `0` se presenta como **0 %**. Un promedio `null` se muestra como **Sin notas**; no se reemplaza por una nota cero. También se aceptan decimales serializados como texto.
+- Producción entrega `totalUnidades` por estudiante; se conserva compatibilidad con el contrato inicial que lo ubicaba en el curso. Las respuestas incompletas, de otro curso o con métricas inválidas se muestran como error.
+- Hay carga, error con **Reintentar**, actualización manual y cancelación de lecturas al cambiar de curso o sesión.
+
+Verificación del 3 de diciembre de 2026: la API entregó cinco estudiantes en el curso 1 y ninguno en el curso 2. Se verificaron valores cero y promedios nulos, y la consulta como estudiante fue rechazada con HTTP 403. No se crearon ni modificaron cursos, alumnos, notas o progreso.
+
+Pruebas del flujo docente y sesión: `node --test tests/auth.test.cjs tests/docente.test.cjs tests/estudiantes.test.cjs` (36 aprobadas). La revisión completa tiene 56 pruebas aprobadas y los mismos dos fallos heredados de cuestionarios documentados en FIS-16; FIS-17 no modifica ese motor ni sus pruebas.
+
+Prueba visual pendiente en Expo Go:
+
+1. Entrar con `profesor1`, abrir **4to Medio A** y comprobar estudiantes, porcentaje y promedio.
+2. Pulsar **Ver detalle**, comprobar la ficha del alumno elegido y volver a la lista.
+3. Abrir **4to Medio B** y comprobar el mensaje de curso sin estudiantes.
+4. Desconectar la red con sesión iniciada, comprobar el error de lectura y recuperar la pantalla con **Reintentar** al reconectar.
+5. Entrar como estudiante y comprobar que no se ofrecen estas pantallas.
+
 ## Documentación histórica de Virtu
 
 Lo siguiente describe la organización anterior del proyecto compartido. Para FisiLab prevalecen el CR-01 y las indicaciones anteriores; las restricciones antiguas sobre modificar únicamente el módulo de una materia no describen la integración actual de FIS-01/FIS-02.

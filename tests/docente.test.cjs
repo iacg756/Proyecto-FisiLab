@@ -28,6 +28,7 @@ function abrirPantalla(request, initialUser = docente) {
   let key;
   const effects = [];
   let updates = 0;
+  const navigations = [];
   function cleanup() {
     memoria.forEach((slot) => slot?.cleanup?.());
   }
@@ -67,7 +68,7 @@ function abrirPantalla(request, initialUser = docente) {
   });
   const Screen = load('src/app/screens/TeacherHomeScreen.jsx').default;
   function render() {
-    let tree = Screen();
+    let tree = Screen({ navigation: { navigate: (...args) => navigations.push(args) } });
     if (typeof tree.type === 'function') {
       if (tree.key !== key) {
         cleanup();
@@ -87,6 +88,7 @@ function abrirPantalla(request, initialUser = docente) {
   return {
     render,
     cleanup,
+    navigations,
     updates: () => updates,
     changeUser: (next) => {
       usuario = next;
@@ -98,6 +100,7 @@ function abrirPantalla(request, initialUser = docente) {
         .filter((child) => typeof child === 'string')
         .join(' '),
     button: (title) => elementos(render(), (props) => props.title === title)[0],
+    buttons: (title) => elementos(render(), (props) => props.title === title),
     has: (predicate) => elementos(render(), predicate).length > 0,
   };
 }
@@ -268,4 +271,12 @@ test('cambiar de docente descarta los cursos de la sesión anterior', async () =
   assert.ok(screen.text().includes('Otro curso'));
   assert.ok(!screen.text().includes('4to Medio A'));
   assert.equal(calls, 2);
+});
+
+test('cada curso abre su lista de estudiantes con el ID correcto', async () => {
+  const screen = abrirPantalla(async () => cursos);
+  screen.render();
+  await settle();
+  screen.buttons('Ver estudiantes')[1].onPress();
+  assert.deepEqual(screen.navigations, [['CursoEstudiantes', { cursoId: 2 }]]);
 });

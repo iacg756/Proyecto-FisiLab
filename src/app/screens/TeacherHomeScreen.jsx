@@ -7,7 +7,7 @@ import { useAuth } from '../../shared/context/AuthContext';
 import { normalizarCursos } from '../../shared/features/teacher-dashboard/cursos';
 import useRemoteData from '../../shared/hooks/useRemoteData';
 
-export default function TeacherHomeScreen() {
+export default function TeacherHomeScreen({ navigation }) {
   const { usuario } = useAuth();
   // No se monta la consulta para otro rol, incluso si se abre esta pantalla directamente.
   if (usuario?.rol !== ROLES.DOCENTE) {
@@ -19,10 +19,10 @@ export default function TeacherHomeScreen() {
       </View>
     );
   }
-  return <CursosDocente key={usuario.id} usuario={usuario} />;
+  return <CursosDocente key={usuario.id} usuario={usuario} navigation={navigation} />;
 }
 
-function CursosDocente({ usuario }) {
+function CursosDocente({ usuario, navigation }) {
   const { data, loading, error, retry } = useRemoteData('/docente/cursos');
   const cursos = normalizarCursos(data);
   const message = error || (cursos === null ? 'No se pudo interpretar la lista de cursos.' : '');
@@ -67,6 +67,12 @@ function CursosDocente({ usuario }) {
               accessibilityLabel={`Curso ${curso.nombre.trim()}`}
             >
               <Text style={styles.course}>{curso.nombre.trim()}</Text>
+              <Button
+                title="Ver estudiantes"
+                variant="secondary"
+                accessibilityLabel={`Ver estudiantes de ${curso.nombre.trim()}`}
+                onPress={() => navigation.navigate('CursoEstudiantes', { cursoId: curso.id })}
+              />
             </Card>
           ))}
           <Button title="Actualizar cursos" variant="secondary" onPress={retry} />
