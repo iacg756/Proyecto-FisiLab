@@ -28,6 +28,7 @@ export default function CuestionarioScreen({ navigation, route }) {
   const [indice, setIndice] = useState(0);
   const [seleccion, setSeleccion] = useState(null);
   const [opcionPendiente, setOpcionPendiente] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const [resultado, setResultado] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -50,15 +51,27 @@ export default function CuestionarioScreen({ navigation, route }) {
     }
   }, []);
 
+  const cargarIntento = useCallback(async () => {
+    const nuevoIntento = await iniciarCuestionario(request, cuestionarioId);
+    const duracion = nuevoIntento.tiempoLimiteSegundos;
+    setLimite(Number.isSafeInteger(duracion) && duracion > 0 ? Date.now() + duracion * 1000 : null);
+    setSegundos(Number.isSafeInteger(duracion) && duracion > 0 ? duracion : null);
+    setIntento(nuevoIntento);
+  }, [cuestionarioId, request]);
+
   const iniciar = () =>
     ejecutar(async () => {
-      const nuevoIntento = await iniciarCuestionario(request, cuestionarioId);
-      const duracion = nuevoIntento.tiempoLimiteSegundos;
-      if (Number.isSafeInteger(duracion) && duracion > 0) {
-        setLimite(Date.now() + duracion * 1000);
-        setSegundos(duracion);
-      }
-      setIntento(nuevoIntento);
+      siguienteIndice.current = 0;
+      finalizacionSolicitada.current = false;
+      setIndice(0);
+      setSeleccion(null);
+      setOpcionPendiente(null);
+      setFeedback(null);
+      setResultado(null);
+      setIntento(null);
+      setLimite(null);
+      setSegundos(null);
+      await cargarIntento();
     });
 
   const pregunta = intento?.preguntas[indice];
@@ -97,12 +110,23 @@ export default function CuestionarioScreen({ navigation, route }) {
     void ejecutar(async () => {
       // Si se pierde la respuesta HTTP, el reintento conserva exactamente la misma opción.
       setOpcionPendiente(opcion);
-      await responderCuestionario(request, intento.intentoId, pregunta.id, opcion);
-      siguienteIndice.current += 1;
-      setIndice(siguienteIndice.current);
-      setSeleccion(null);
+      const respuesta = await responderCuestionario(
+        request,
+        intento.intentoId,
+        pregunta.id,
+        opcion,
+      );
       setOpcionPendiente(null);
+      setFeedback(respuesta);
     });
+  }
+
+  function avanzar() {
+    if (!feedback || indice >= intento.preguntas.length - 1) return;
+    siguienteIndice.current += 1;
+    setIndice(siguienteIndice.current);
+    setSeleccion(null);
+    setFeedback(null);
   }
 
   function seleccionar(opcionId) {
@@ -128,7 +152,10 @@ export default function CuestionarioScreen({ navigation, route }) {
           </Text>
           {pregunta.opciones.map((opcion) => {
             const seleccionada = opcion.id === seleccion;
-            const bloqueada = ocupado || opcionPendiente !== null;
+            const correcta = feedback?.opcionCorrectaId === opcion.id;
+            const incorrectaSeleccionada =
+              feedback && !feedback.confirmacionDuplicada && !feedback.esCorrecta && seleccionada;
+            const bloqueada = ocupado || opcionPendiente !== null || feedback !== null;
             return (
               <Pressable
                 key={opcion.id}
@@ -136,16 +163,27 @@ export default function CuestionarioScreen({ navigation, route }) {
                 accessibilityState={{ checked: seleccionada, disabled: bloqueada }}
                 disabled={bloqueada}
                 onPress={() => seleccionar(opcion.id)}
-                style={[styles.option, seleccionada && styles.selected]}
+                style={[
+                  styles.option,
+                  seleccionada && styles.selected,
+                  correcta && styles.correctOption,
+                  incorrectaSeleccionada && styles.incorrectOption,
+                ]}
               >
                 <Text style={styles.optionText}>{opcion.texto}</Text>
               </Pressable>
             );
           })}
           <Text style={styles.body}>
-            {opcionPendiente === null
-              ? 'Después de confirmar, no podrás cambiar tu respuesta.'
-              : 'La opción queda bloqueada. Si falla el envío, reintenta con la misma opción.'}
+            {feedback?.confirmacionDuplicada
+              ? 'La API ya registró esta respuesta. La explicación se mostrará en el resumen final.'
+              : feedback
+                ? feedback.esCorrecta
+                  ? `¡Correcto! ${feedback.explicacion}`
+                  : `Incorrecto. ${feedback.explicacion}`
+                : opcionPendiente === null
+                  ? 'Después de confirmar, no podrás cambiar tu respuesta.'
+                  : 'La opción queda bloqueada. Si falla el envío, reintenta con la misma opción.'}
           </Text>
         </Card>
       )}
@@ -158,6 +196,30 @@ export default function CuestionarioScreen({ navigation, route }) {
             Aciertos: {resultado.aciertos} de {resultado.totalPreguntas}
           </Text>
           <Text style={styles.body}>Calificación: {resultado.calificacion}</Text>
+          {resultado.retroalimentacion
+            .filter((item) => !item.acerto)
+            .map((item) => {
+              const preguntaResultado = intento?.preguntas.find(
+                (entry) => entry.id === item.preguntaId,
+              );
+              const opcionMarcada = preguntaResultado?.opciones.find(
+                (opcion) => opcion.id === item.opcionSeleccionadaId,
+              );
+              const opcionCorrecta = preguntaResultado?.opciones.find(
+                (opcion) => opcion.id === item.opcionCorrectaId,
+              );
+              return (
+                <Text key={item.preguntaId} style={styles.body}>
+                  {item.enunciado || preguntaResultado?.enunciado}
+                  {'\n'}Tu respuesta: {opcionMarcada?.texto || 'Sin respuesta'}
+                  {'\n'}Respuesta correcta: {opcionCorrecta?.texto || 'Ver solución'}
+                  {'\n'}Solución: {item.solucion}
+                </Text>
+              );
+            })}
+          {resultado.retroalimentacion.every((item) => item.acerto) && (
+            <Text style={styles.body}>No hubo respuestas incorrectas.</Text>
+          )}
         </Card>
       )}
       {!!error && (
@@ -166,7 +228,10 @@ export default function CuestionarioScreen({ navigation, route }) {
         </Text>
       )}
       {resultado ? (
-        <Button title="Volver a Física" onPress={() => navigation.goBack()} />
+        <>
+          <Button title="Reintentar cuestionario" loading={ocupado} onPress={iniciar} />
+          <Button title="Volver a Física" variant="secondary" onPress={() => navigation.goBack()} />
+        </>
       ) : !intento ? (
         <>
           <Text style={styles.body}>Responde cinco preguntas de opción única.</Text>
@@ -179,6 +244,16 @@ export default function CuestionarioScreen({ navigation, route }) {
           </Text>
           <Button title="Finalizar cuestionario" loading={ocupado} onPress={finalizar} />
         </>
+      ) : feedback ? (
+        <Button
+          title={
+            indice === intento.preguntas.length - 1
+              ? 'Finalizar cuestionario'
+              : 'Siguiente pregunta'
+          }
+          loading={ocupado}
+          onPress={indice === intento.preguntas.length - 1 ? finalizar : avanzar}
+        />
       ) : (
         <Button
           title={opcionPendiente === null ? 'Confirmar respuesta' : 'Reintentar envío'}
@@ -211,6 +286,8 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   selected: { borderWidth: 2, borderColor: colors.primary, backgroundColor: colors.background },
+  correctOption: { borderColor: colors.primary, borderWidth: 2 },
+  incorrectOption: { borderColor: colors.error, borderWidth: 2 },
   optionText: { color: colors.text, fontSize: typography.body },
   error: { color: colors.error, fontSize: typography.body },
 });
