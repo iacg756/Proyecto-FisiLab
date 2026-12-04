@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
-import { Alert, Pressable, Text } from 'react-native';
-import { colors } from '../../config/theme';
+import { Alert } from 'react-native';
+
 import { useAuth } from '../context/AuthContext';
+import Button from './Button';
 
 export default function LogoutButton() {
   const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+
   async function onPress() {
     if (pending.current) return;
     pending.current = true;
@@ -20,16 +22,16 @@ export default function LogoutButton() {
       setBusy(false);
     }
   }
+
   return (
-    <Pressable
+    <Button
+      title={busy ? 'Saliendo…' : 'Salir'}
       onPress={onPress}
+      loading={busy}
       disabled={busy}
-      accessibilityRole="button"
+      compact
+      variant="secondary"
       accessibilityLabel="Cerrar sesión"
-      accessibilityState={{ disabled: busy }}
-      style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}
-    >
-      <Text style={{ color: colors.primary }}>{busy ? 'Saliendo…' : 'Salir'}</Text>
-    </Pressable>
+    />
   );
 }

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { APP_NAME } from '../../config/appConfig';
-import { colors, spacing } from '../../config/theme';
+import { colors, radius, spacing, typography } from '../../config/theme';
 import ActionButton from '../../shared/components/ActionButton';
 import { useAuth } from '../../shared/context/AuthContext';
 
@@ -101,7 +101,7 @@ export default function LoginScreen() {
               onPress={() => setVisible(!visible)}
               style={styles.visibility}
             >
-              <Text style={{ color: colors.primary }}>
+              <Text style={styles.visibilityText}>
                 {visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               </Text>
             </Pressable>
@@ -123,28 +123,47 @@ export default function LoginScreen() {
 }
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
+  content: {
+    width: '100%',
+    boxSizing: 'border-box',
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
   form: {
     width: '100%',
     maxWidth: 440,
+    alignSelf: 'center',
+    boxSizing: 'border-box',
     gap: spacing.sm,
     padding: spacing.lg,
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: radius.lg,
   },
   brand: { fontSize: 34, fontWeight: '800', color: colors.primary },
-  subtitle: { fontSize: 16, color: colors.textSecondary, marginBottom: spacing.md },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: spacing.sm },
-  label: { fontSize: 16, fontWeight: '600', color: colors.text },
+  subtitle: { fontSize: typography.body, color: colors.textSecondary, marginBottom: spacing.md },
+  title: {
+    fontSize: typography.title,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+    marginBottom: spacing.sm,
+  },
+  label: {
+    fontSize: typography.body,
+    fontWeight: typography.weights.medium,
+    color: colors.text,
+  },
   input: {
     minHeight: 48,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     padding: spacing.md,
     color: colors.text,
-    fontSize: 16,
+    fontSize: typography.body,
   },
   visibility: { minHeight: 48, justifyContent: 'center' },
-  error: { color: colors.error, fontSize: 16, marginBottom: spacing.sm },
+  visibilityText: { color: colors.primary, fontSize: typography.body },
+  error: { color: colors.error, fontSize: typography.body, marginBottom: spacing.sm },
 });

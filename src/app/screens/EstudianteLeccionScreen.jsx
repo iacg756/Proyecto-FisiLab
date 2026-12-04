@@ -111,10 +111,11 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
   card: { gap: spacing.sm },
   heading: {
+    flexShrink: 1,
     fontSize: typography.subtitle,
     fontWeight: typography.weights.bold,
     color: colors.text,
   },
-  body: { fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
+  body: { flexShrink: 1, fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
   error: { fontSize: typography.body, color: colors.error, lineHeight: 24 },
 });

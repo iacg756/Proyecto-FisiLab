@@ -187,6 +187,6 @@ const styles = StyleSheet.create({
     fontWeight: typography.weights.bold,
     color: colors.text,
   },
-  body: { fontSize: typography.body, lineHeight: 26, color: colors.textSecondary },
+  body: { flexShrink: 1, fontSize: typography.body, lineHeight: 26, color: colors.textSecondary },
   error: { fontSize: typography.body, lineHeight: 24, color: colors.error },
 });
