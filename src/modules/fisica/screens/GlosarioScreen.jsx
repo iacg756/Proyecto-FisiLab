@@ -6,7 +6,6 @@ import { colors, radius, spacing, typography } from '../../../config/theme';
 import Button from '../../../shared/components/Button';
 import Card from '../../../shared/components/Card';
 import useRemoteData from '../../../shared/hooks/useRemoteData';
-import VideoLinkButton from '../components/VideoLinkButton';
 
 // La API devuelve "data" ya extraído por apiClient.
 function extraerTerminos(data) {
@@ -102,7 +101,6 @@ export default function GlosarioScreen() {
                 <Text selectable style={styles.body}>
                   {definicion}
                 </Text>
-                <VideoLinkButton linkVideo={item.linkVideo} titulo={nombre} />
               </Card>
             );
           })}
