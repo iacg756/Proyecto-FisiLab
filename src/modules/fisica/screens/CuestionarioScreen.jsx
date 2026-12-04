@@ -295,13 +295,19 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md },
   card: { gap: spacing.md },
-  title: { color: colors.text, fontSize: typography.title, fontWeight: typography.weights.bold },
+  title: {
+    flexShrink: 1,
+    color: colors.text,
+    fontSize: typography.title,
+    fontWeight: typography.weights.bold,
+  },
   question: {
     color: colors.text,
+    flexShrink: 1,
     fontSize: typography.subtitle,
     fontWeight: typography.weights.bold,
   },
-  body: { color: colors.textSecondary, fontSize: typography.body },
+  body: { flexShrink: 1, color: colors.textSecondary, fontSize: typography.body, lineHeight: 24 },
   option: {
     minHeight: 48,
     justifyContent: 'center',

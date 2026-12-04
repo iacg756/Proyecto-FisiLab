@@ -11,6 +11,7 @@ export default function Button({
   style,
   textStyle,
   accessibilityLabel,
+  compact = false,
 }) {
   const isDisabled = disabled || loading;
   const isSecondary = variant === 'secondary';
@@ -29,11 +30,10 @@ export default function Button({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.button,
+        compact && styles.compact,
         isSecondary ? styles.secondary : styles.primary,
         isDisabled && styles.disabled,
-        pressed &&
-          !isDisabled &&
-          (isSecondary ? styles.secondaryPressed : styles.primaryPressed),
+        pressed && !isDisabled && (isSecondary ? styles.secondaryPressed : styles.primaryPressed),
         style,
       ]}
     >
@@ -54,6 +54,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  compact: {
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
   primary: {
     backgroundColor: colors.primary,
@@ -77,5 +82,6 @@ const styles = StyleSheet.create({
     fontSize: typography.button,
     fontWeight: typography.weights.bold,
     textAlign: 'center',
+    flexShrink: 1,
   },
 });

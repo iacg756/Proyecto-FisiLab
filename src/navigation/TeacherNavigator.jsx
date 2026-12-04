@@ -4,12 +4,13 @@ import CursoEstudiantesScreen, {
   EstudianteDetalleScreen,
 } from '../app/screens/CursoEstudiantesScreen';
 import EstudianteLeccionScreen from '../app/screens/EstudianteLeccionScreen';
+import { navigationOptions } from '../config/theme';
 import LogoutButton from '../shared/components/LogoutButton';
 
 const Stack = createNativeStackNavigator();
 export default function TeacherNavigator() {
   return (
-    <Stack.Navigator screenOptions={{ headerRight: () => <LogoutButton /> }}>
+    <Stack.Navigator screenOptions={{ ...navigationOptions, headerRight: () => <LogoutButton /> }}>
       <Stack.Screen
         name="Docente"
         component={TeacherHomeScreen}
