@@ -35,14 +35,30 @@ export async function iniciarCuestionario(request, cuestionarioId) {
 
   const intento = await request(`/cuestionarios/${cuestionarioId}/iniciar`, { body: {} });
   const preguntas = intento?.preguntas;
-  if (
-    !esId(intento?.intentoId) ||
-    !Array.isArray(preguntas) ||
-    preguntas.length !== TOTAL_PREGUNTAS ||
-    !tieneIdsUnicos(preguntas) ||
-    !preguntas.every(esPreguntaValida)
-  ) {
-    throw new Error('La API no entregó un intento con cinco preguntas de cuatro opciones.');
+  if (!esId(intento?.intentoId)) {
+    throw new Error('El servidor no devolvió un intento válido para este cuestionario.');
+  }
+  if (!Array.isArray(preguntas)) {
+    throw new Error('El servidor no devolvió la lista de preguntas del cuestionario.');
+  }
+  if (preguntas.length !== TOTAL_PREGUNTAS) {
+    throw new Error(
+      `Este cuestionario tiene ${preguntas.length} de ${TOTAL_PREGUNTAS} preguntas. ` +
+        'Faltan preguntas en el backend; deben completarse desde Swagger.',
+    );
+  }
+  if (!tieneIdsUnicos(preguntas)) {
+    throw new Error('El cuestionario tiene preguntas sin ID válido o con IDs repetidos.');
+  }
+  const posicionInvalida = preguntas.findIndex((pregunta) => !esPreguntaValida(pregunta));
+  if (posicionInvalida !== -1) {
+    const pregunta = preguntas[posicionInvalida];
+    const cantidad = Array.isArray(pregunta?.opciones) ? pregunta.opciones.length : 0;
+    throw new Error(
+      `La pregunta ${posicionInvalida + 1} del cuestionario no tiene datos válidos ` +
+        `(${cantidad} de ${OPCIONES_POR_PREGUNTA} opciones detectadas). ` +
+        'Revisa sus opciones en el backend.',
+    );
   }
 
   return {

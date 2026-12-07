@@ -126,6 +126,11 @@ export default function CuestionarioScreen({ navigation, route }) {
       );
       setRetroalimentacion(respuesta);
       setOpcionPendiente(null);
+      if (indice === intento.preguntas.length - 1) {
+        // La última respuesta se guardó: pedimos el resultado sin otro botón.
+        finalizacionSolicitada.current = true;
+        setResultado(await finalizarCuestionario(request, intento.intentoId));
+      }
     });
   }
 
@@ -142,7 +147,8 @@ export default function CuestionarioScreen({ navigation, route }) {
     setSeleccion(opcionId);
   }
 
-  const terminadoPreguntas = intento && indice >= intento.preguntas.length;
+  const ultimaRespondida =
+    intento && indice === intento.preguntas.length - 1 && !!retroalimentacion;
   const puedeConfirmar = seleccion !== null && !ocupado && !retroalimentacion && !vencido;
   const tituloIntento = intento?.leccion?.titulo ?? titulo;
   const errores = Array.isArray(resultado?.retroalimentacion)
@@ -267,18 +273,19 @@ export default function CuestionarioScreen({ navigation, route }) {
           <Text style={styles.body}>Responde cinco preguntas de opción única.</Text>
           <Button title="Iniciar cuestionario" loading={ocupado} onPress={iniciar} />
         </>
-      ) : vencido || terminadoPreguntas ? (
+      ) : vencido || ultimaRespondida ? (
         <>
           <Text style={styles.body}>
-            {vencido ? 'Se agotó el tiempo.' : 'Respuestas enviadas.'}
+            {vencido
+              ? 'Se agotó el tiempo.'
+              : ocupado
+                ? 'Calculando resultado…'
+                : 'La respuesta se guardó. No se pudo cargar el resultado.'}
           </Text>
-          <Button title="Finalizar cuestionario" loading={ocupado} onPress={finalizar} />
+          {!ocupado && <Button title="Reintentar obtener resultado" onPress={finalizar} />}
         </>
       ) : retroalimentacion ? (
-        <Button
-          title={indice === 4 ? 'Continuar a resultados' : 'Siguiente pregunta'}
-          onPress={avanzar}
-        />
+        <Button title="Siguiente pregunta" onPress={avanzar} />
       ) : (
         <Button
           title={opcionPendiente === null ? 'Confirmar respuesta' : 'Reintentar envío'}

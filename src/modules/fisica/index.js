@@ -64,7 +64,10 @@ export function FisicaHomeScreen() {
         </>
       ) : (
         <>
-          {!!data.resumen && <Text style={styles.body}>{data.resumen}</Text>}
+          <Text style={styles.body}>
+            Aprende Física paso a paso: explora las unidades, lee las explicaciones y practica con
+            cuestionarios. También puedes consultar tu avance y repasar conceptos en el glosario.
+          </Text>
 
           {/* FIS-14: Progreso del estudiante */}
           <Button

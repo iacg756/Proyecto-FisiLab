@@ -84,7 +84,7 @@ test('rechaza intentos sin cinco preguntas o sin cuatro opciones únicas por pre
   ]) {
     await assert.rejects(
       iniciarCuestionario(async () => ({ intentoId: 12, preguntas }), 6),
-      /cinco preguntas de cuatro opciones/,
+      /preguntas|opciones|IDs repetidos/,
     );
   }
 });
@@ -244,7 +244,7 @@ test('al agotarse el tiempo bloquea las opciones y solicita un resultado a la AP
   assert.match(pantalla.texto(), /Aciertos:.*0.*de.*5/);
 });
 
-test('después de cinco respuestas muestra el resultado solo si finalizar tiene éxito', async () => {
+test('la quinta respuesta finaliza automáticamente, sin botón adicional, y permite recuperar un fallo', async () => {
   const respuestas = [];
   let finalizaciones = 0;
   const pantalla = abrirPantalla(async (url, { body }) => {
@@ -264,17 +264,41 @@ test('después de cinco respuestas muestra el resultado solo si finalizar tiene 
     pantalla.opciones()[0].onPress();
     pantalla.boton('Confirmar respuesta').onPress();
     await new Promise(setImmediate);
-    pantalla.boton(i === 4 ? 'Continuar a resultados' : 'Siguiente pregunta').onPress();
+    if (i !== 4) pantalla.boton('Siguiente pregunta').onPress();
   }
   assert.deepEqual(
     respuestas.map(({ preguntaId }) => preguntaId),
     [1, 2, 3, 4, 5],
   );
-  await pantalla.boton('Finalizar cuestionario').onPress();
+  assert.equal(finalizaciones, 1);
+  assert.equal(pantalla.boton('Finalizar cuestionario'), undefined);
   assert.match(pantalla.texto(), /Sin conexión al finalizar/);
   assert.doesNotMatch(pantalla.texto(), /Aciertos/);
-  await pantalla.boton('Finalizar cuestionario').onPress();
+  await pantalla.boton('Reintentar obtener resultado').onPress();
+  assert.equal(finalizaciones, 2);
   assert.match(pantalla.texto(), /Aciertos:.*3.*de.*5/);
+});
+
+test('la quinta respuesta muestra resultados sin pedir otra acción cuando la API responde', async () => {
+  let finalizaciones = 0;
+  const pantalla = abrirPantalla(async (url, { body }) => {
+    if (url.endsWith('/iniciar')) return { intentoId: 12, preguntas: preguntasDePrueba() };
+    if (url.endsWith('/responder')) return { preguntaId: body.preguntaId, esCorrecta: true };
+    finalizaciones += 1;
+    return { ...resultado, aciertos: 5, calificacion: 7, aprobado: true };
+  });
+  await pantalla.boton('Iniciar cuestionario').onPress();
+  for (let i = 0; i < 5; i += 1) {
+    pantalla.opciones()[0].onPress();
+    pantalla.boton('Confirmar respuesta').onPress();
+    await new Promise(setImmediate);
+    if (i !== 4) pantalla.boton('Siguiente pregunta').onPress();
+  }
+  assert.equal(finalizaciones, 1);
+  assert.equal(pantalla.boton('Finalizar cuestionario'), undefined);
+  assert.equal(pantalla.boton('Continuar a resultados'), undefined);
+  assert.match(pantalla.texto(), /Cuestionario aprobado/);
+  assert.match(pantalla.texto(), /Aciertos:.*5.*de.*5/);
 });
 
 test('el cuestionario informa rechazos HTTP y red caída sin abrir un intento ni mostrar aciertos', async () => {
@@ -297,4 +321,23 @@ test('el cuestionario informa rechazos HTTP y red caída sin abrir un intento ni
     assert.equal(pantalla.opciones().length, 0);
     assert.equal(pantalla.boton('Iniciar cuestionario').loading, false);
   }
+});
+
+test('el mensaje del cuestionario incompleto indica la cantidad real de preguntas', async () => {
+  await assert.rejects(
+    iniciarCuestionario(
+      async () => ({ intentoId: 12, preguntas: preguntasDePrueba().slice(0, 3) }),
+      6,
+    ),
+    /tiene 3 de 5 preguntas.*Swagger/,
+  );
+});
+
+test('el mensaje indica exactamente qué pregunta tiene opciones incompletas', async () => {
+  const preguntas = preguntasDePrueba();
+  preguntas[2].opciones = preguntas[2].opciones.slice(0, 2);
+  await assert.rejects(
+    iniciarCuestionario(async () => ({ intentoId: 12, preguntas }), 6),
+    /pregunta 3.*2 de 4 opciones/,
+  );
 });
