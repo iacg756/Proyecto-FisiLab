@@ -1,113 +1,69 @@
-import * as SecureStore from 'expo-secure-store';
-import { ROLES } from '../../config/roles';
-import { apiClient, TOKEN_KEY } from './apiClient';
+import { getSessionRoute } from '../../config/roles';
 
-export const USE_MOCK = true;
-
-// Referencia local del contrato: src/shared/context/AuthContext.jsx.
-// Solo se persiste el token; nunca las credenciales ni el usuario.
-function getMockUsuario(token) {
-  const colegio = { id: 1, nombre: 'Colegio Virtu Central' };
-  if (token === 'mock-token-2') {
-    return {
-      id: 2,
-      username: 'alumno1',
-      nombreCompleto: 'Sofía Valenzuela',
-      rol: ROLES.ESTUDIANTE,
-      colegio,
-      curso: { id: 1, nombre: '4to Medio A' },
-    };
+function validateUser(usuario) {
+  if (!usuario || getSessionRoute(usuario) === 'SinAcceso') {
+    throw Object.assign(new Error('Tu cuenta no tiene un rol habilitado en FisiLab.'), {
+      invalidSession: true,
+    });
   }
-  if (token === 'mock-token-1') {
-    return {
-      id: 1,
-      username: 'profesor1',
-      nombreCompleto: 'Prof. Carlos Mendoza',
-      rol: ROLES.DOCENTE,
-      colegio,
-      cursos: [
-        { id: 1, nombre: '4to Medio A' },
-        { id: 2, nombre: '4to Medio B' },
-      ],
-    };
-  }
-  throw new Error('Sesión no válida. Inicia sesión nuevamente.');
+  return usuario;
 }
 
-function authError(error, fallback) {
-  const apiMessage = error?.response?.data?.message;
-  if (typeof apiMessage === 'string' && apiMessage.trim()) {
-    return new Error(apiMessage);
-  }
-  if (error?.request && !error.response) {
-    return new Error('No se pudo conectar con el servidor. Intenta nuevamente.');
-  }
-  // No propagar objetos Axios: pueden contener la contraseña en config.data.
-  return new Error(fallback);
-}
-
-export async function login(username, password) {
-  if (USE_MOCK) {
-    let token;
-    if (username === 'alumno1' && password === 'Estudiante123!') {
-      token = 'mock-token-2';
-    } else if (username === 'profesor1' && password === 'Docente123!') {
-      token = 'mock-token-1';
-    } else {
-      throw new Error('Usuario o contraseña incorrectos');
-    }
-    const data = { token, usuario: getMockUsuario(token) };
+// Dependencias explícitas para reutilizar el servicio y probarlo sin un dispositivo.
+export function createAuthService(request, storage) {
+  async function getMe(token) {
     try {
-      await SecureStore.setItemAsync(TOKEN_KEY, data.token);
-      return data.usuario;
-    } catch {
-      throw new Error('No se pudo guardar la sesión. Intenta nuevamente.');
+      return validateUser(await request('/auth/me', { token }));
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        throw Object.assign(new Error('El servidor rechazó tu sesión. Vuelve a iniciar sesión.'), {
+          invalidSession: true,
+          status: error.status,
+        });
+      }
+      if (error.status) {
+        throw Object.assign(
+          new Error('El servidor no pudo verificar tu sesión. Intenta nuevamente.'),
+          {
+            status: error.status,
+          },
+        );
+      }
+      throw error;
     }
   }
 
-  try {
-    const { data } = await apiClient.post('/auth/login', { username, password });
-    if (typeof data?.token !== 'string' || !data.token || !data.usuario) {
-      throw new Error('Respuesta de autenticación no válida.');
-    }
-    await SecureStore.setItemAsync(TOKEN_KEY, data.token);
-    return data.usuario;
-  } catch (error) {
-    throw authError(error, 'No se pudo iniciar sesión. Intenta nuevamente.');
-  }
+  return {
+    async login(username, password) {
+      let result;
+      try {
+        result = await request('/auth/login', { body: { username, password } });
+      } catch (error) {
+        // El login muestra mensajes locales para no reproducir datos del formulario.
+        const { status } = error;
+        if (!status) throw error;
+        let message = 'El servidor no pudo iniciar la sesión. Intenta nuevamente.';
+        if ([400, 401, 403, 422].includes(status)) {
+          message = 'Usuario o contraseña incorrectos.';
+        } else if (status === 429) {
+          message = 'Demasiados intentos. Espera unos minutos y vuelve a intentar.';
+        }
+        throw Object.assign(new Error(message), { status });
+      }
+      if (typeof result?.token !== 'string' || !result.token.trim()) {
+        throw new Error('El servidor no devolvió una sesión válida.');
+      }
+      const token = result.token;
+      const usuario = await getMe(token);
+      try {
+        await storage.setToken(token);
+      } catch {
+        throw new Error('No se pudo guardar tu sesión en el dispositivo. Intenta nuevamente.');
+      }
+      return { token, usuario };
+    },
+    getMe,
+    getToken: () => storage.getToken(),
+    logout: () => storage.removeToken(),
+  };
 }
-
-export async function getMe() {
-  if (USE_MOCK) {
-    return getMockUsuario(await getToken());
-  }
-  try {
-    const { data } = await apiClient.get('/auth/me');
-    if (!data?.usuario) {
-      throw new Error('Respuesta de usuario no válida.');
-    }
-    return data.usuario;
-  } catch (error) {
-    throw authError(error, 'No se pudo obtener el usuario actual.');
-  }
-}
-
-export async function getToken() {
-  try {
-    return await SecureStore.getItemAsync(TOKEN_KEY);
-  } catch {
-    throw new Error('No se pudo leer la sesión guardada.');
-  }
-}
-
-export async function logout() {
-  try {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
-  } catch {
-    throw new Error('No se pudo eliminar la sesión. Intenta nuevamente.');
-  }
-}
-
-export const authService = { login, getMe, getToken, logout };
-
-export default authService;

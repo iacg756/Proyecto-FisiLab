@@ -1,95 +1,130 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-// ---------------------------------------------------------------------------
-// MOCK DE AUTENTICACIÓN
-// TODO C1-06: reemplazar por authService.login / authService.logout
-//   1. Importar: import { authService } from '../services/authService';
-//   2. Cambiar `authApi` por `authService` (o borrar este bloque completo).
-// El mock respeta el formato del contrato de la API: { token, usuario }.
-// ---------------------------------------------------------------------------
-const MOCK_COLEGIO = { id: 1, nombre: 'Colegio Virtu Central' };
-
-const MOCK_USUARIOS = {
-  alumno1: {
-    password: 'Estudiante123!',
-    usuario: {
-      id: 2,
-      username: 'alumno1',
-      nombreCompleto: 'Sofía Valenzuela',
-      rol: 'ESTUDIANTE',
-      colegio: MOCK_COLEGIO,
-      curso: { id: 1, nombre: '4to Medio A' },
-    },
-  },
-  profesor1: {
-    password: 'Docente123!',
-    usuario: {
-      id: 1,
-      username: 'profesor1',
-      nombreCompleto: 'Prof. Carlos Mendoza',
-      rol: 'DOCENTE',
-      colegio: MOCK_COLEGIO,
-      cursos: [
-        { id: 1, nombre: '4to Medio A' },
-        { id: 2, nombre: '4to Medio B' },
-      ],
-    },
-  },
-};
-
-const authApi = {
-  async login(username, password) {
-    const registro = MOCK_USUARIOS[username];
-    if (!registro || registro.password !== password) {
-      throw new Error('Usuario o contraseña incorrectos');
-    }
-    return { token: `mock-token-${registro.usuario.id}`, usuario: registro.usuario };
-  },
-  async logout() {},
-};
-// --------------------------- FIN DEL MOCK ----------------------------------
+import { apiRequest } from '../services/apiClient';
+import { authService } from '../services/auth';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(null);
-  const [token, setToken] = useState(null);
+  const [restoring, setRestoring] = useState(true);
+  const [restoreError, setRestoreError] = useState('');
+  const [notice, setNotice] = useState('');
+  const token = useRef(null);
+  const version = useRef(0);
+  const tokenRemoval = useRef(null);
 
-  const login = useCallback(async (username, password) => {
-    const respuesta = await authApi.login(username, password);
-    setToken(respuesta.token);
-    setUsuario(respuesta.usuario);
-    return respuesta.usuario;
+  const removeToken = useCallback(() => {
+    if (!tokenRemoval.current) {
+      // Conserva el borrado exitoso hasta que exista otro token de sesión.
+      tokenRemoval.current = authService.logout().catch((error) => {
+        tokenRemoval.current = null;
+        throw error;
+      });
+    }
+    return tokenRemoval.current;
   }, []);
 
   const logout = useCallback(async () => {
+    // Si falla el almacenamiento, conservamos la sesión para permitir reintentar.
+    await removeToken();
+    version.current += 1;
+    token.current = null;
+    setUsuario(null);
+    setNotice('');
+  }, [removeToken]);
+
+  const restore = useCallback(async () => {
+    const operation = ++version.current;
+    setRestoring(true);
+    setRestoreError('');
     try {
-      await authApi.logout();
+      const saved = await authService.getToken();
+      if (version.current !== operation || !saved) return;
+      const current = await authService.getMe(saved);
+      if (version.current !== operation) return;
+      tokenRemoval.current = null;
+      token.current = saved;
+      setUsuario(current);
+    } catch (error) {
+      if (version.current !== operation) return;
+      if (error.sessionExpired || error.invalidSession) {
+        try {
+          await removeToken();
+          if (version.current !== operation) return;
+          token.current = null;
+          setUsuario(null);
+          setNotice('Tu sesión ya no es válida. Vuelve a iniciar sesión.');
+        } catch {
+          setRestoreError('No se pudo borrar la sesión anterior. Intenta nuevamente.');
+        }
+      } else {
+        setRestoreError('No se pudo verificar tu sesión. Revisa tu conexión y vuelve a intentar.');
+      }
     } finally {
-      setToken(null);
-      setUsuario(null);
+      if (version.current === operation) setRestoring(false);
     }
+  }, [removeToken]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return restore();
+    });
+    return () => {
+      active = false;
+      version.current += 1;
+    };
+  }, [restore]);
+
+  const login = useCallback(async (username, password) => {
+    const result = await authService.login(username.trim(), password);
+    version.current += 1;
+    tokenRemoval.current = null;
+    token.current = result.token;
+    setUsuario(result.usuario);
+    setNotice('');
   }, []);
 
-  const value = useMemo(
-    () => ({
-      usuario,
-      token,
-      rol: usuario?.rol ?? null,
-      estaAutenticado: Boolean(token && usuario),
-      login,
-      logout,
-    }),
-    [usuario, token, login, logout],
+  const request = useCallback(
+    async (path, options = {}) => {
+      const active = token.current;
+      const requestVersion = version.current;
+      if (!active) throw new Error('Inicia sesión para continuar.');
+      try {
+        return await apiRequest(path, { ...options, token: active });
+      } catch (error) {
+        if (error.sessionExpired && version.current === requestVersion) {
+          version.current += 1;
+          token.current = null;
+          setUsuario(null);
+          setRestoring(true);
+          try {
+            await removeToken();
+            setNotice('Tu sesión venció. Vuelve a iniciar sesión.');
+          } catch {
+            setRestoreError('No se pudo borrar la sesión vencida. Intenta nuevamente.');
+          } finally {
+            setRestoring(false);
+          }
+        }
+        throw error;
+      }
+    },
+    [removeToken],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider
+      value={{ usuario, restoring, restoreError, notice, restore, login, logout, request }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth debe usarse dentro de un AuthProvider');
-  }
+  if (!context) throw new Error('useAuth debe usarse dentro de AuthProvider.');
   return context;
 }

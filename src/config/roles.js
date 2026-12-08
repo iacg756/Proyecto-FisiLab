@@ -1,6 +1,8 @@
-// Roles que devuelve la API central en usuario.rol.
-// Compara siempre contra estas constantes, nunca contra el texto escrito a mano.
-export const ROLES = Object.freeze({
-  ESTUDIANTE: 'ESTUDIANTE',
-  DOCENTE: 'DOCENTE',
-});
+export const ROLES = { ESTUDIANTE: 'ESTUDIANTE', DOCENTE: 'DOCENTE' };
+
+export function getSessionRoute(usuario) {
+  if (!usuario) return 'Login';
+  if (usuario.rol === ROLES.ESTUDIANTE) return 'Fisica';
+  if (usuario.rol === ROLES.DOCENTE) return 'Docente';
+  return 'SinAcceso';
+}

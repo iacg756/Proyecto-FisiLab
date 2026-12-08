@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "virtu",
-    "slug": "virtu",
+    "name": "FisiLab",
+    "slug": "fisilab",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -15,11 +15,21 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "package": "com.fisilab.educacion",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": ["expo-secure-store"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c507718e-86ea-4328-8ec7-92aa0b70dfed"
+      }
+    }
   }
 }

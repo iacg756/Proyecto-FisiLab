@@ -2,7 +2,6 @@ import { StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '../../config/theme';
 
-/** Contenedor reutilizable. Ej.: <Card><Text>Contenido</Text></Card> */
 export default function Card({ children, style, accessibilityLabel }) {
   return (
     <View style={[styles.card, style]} accessibilityLabel={accessibilityLabel}>
@@ -13,7 +12,7 @@ export default function Card({ children, style, accessibilityLabel }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,

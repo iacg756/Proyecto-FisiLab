@@ -1,18 +1,16 @@
-// Tema compartido de Virtu. Confirmar los tonos definitivos con Core 1.
-// Todos los textos normales deben tener al menos 16 sp.
+// Tema compartido de FisiLab. Validar la paleta con el equipo.
 export const colors = {
-  primary: '#176B4A',
-  primaryPressed: '#115238',
-  background: '#FFFFFF',
-  surface: '#F3F8F5',
-  text: '#162A22',
-  textSecondary: '#42584D',
-  border: '#C6D8CD',
+  primary: '#2563EB',
+  primaryPressed: '#1D4ED8',
+  background: '#F3F6FC',
+  surface: '#FFFFFF',
+  text: '#111827',
+  textSecondary: '#4B5563',
+  border: '#CBD5E1',
   onPrimary: '#FFFFFF',
-  disabledBackground: '#E1E8E3',
-  disabledText: '#43564A',
-  success: '#176B4A',
-  error: '#B42318',
+  disabledBackground: '#E5E7EB',
+  disabledText: '#4B5563',
+  error: '#B91C1C',
 };
 
 export const typography = {
@@ -40,4 +38,17 @@ export const radius = {
   sm: 8,
   md: 12,
   lg: 16,
+};
+
+export const navigationOptions = {
+  headerStyle: { backgroundColor: colors.surface },
+  headerTintColor: colors.primary,
+  headerTitleStyle: {
+    color: colors.text,
+    fontSize: typography.body,
+    fontWeight: typography.weights.bold,
+    flexShrink: 1,
+  },
+  headerShadowVisible: false,
+  contentStyle: { backgroundColor: colors.background },
 };
