@@ -87,6 +87,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: spacing.lg,
+    gap: spacing.md,
     backgroundColor: colors.background,
   },
   title: { fontSize: typography.title, fontWeight: typography.weights.bold, color: colors.text },
@@ -96,7 +97,12 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   body: { fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
-  course: { fontSize: typography.body, fontWeight: typography.weights.bold, color: colors.text },
+  course: {
+    flexShrink: 1,
+    fontSize: typography.body,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+  },
   card: { gap: spacing.sm },
   error: { fontSize: typography.body, color: colors.error, lineHeight: 24 },
 });

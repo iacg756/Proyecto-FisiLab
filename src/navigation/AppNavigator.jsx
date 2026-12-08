@@ -3,7 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { APP_NAME } from '../config/appConfig';
 import { getSessionRoute } from '../config/roles';
-import { colors, spacing } from '../config/theme';
+import { colors, spacing, typography } from '../config/theme';
 import ActionButton from '../shared/components/ActionButton';
 import { useAuth } from '../shared/context/AuthContext';
 import AuthNavigator from './AuthNavigator';
@@ -23,11 +23,13 @@ export default function AppNavigator() {
               color={colors.primary}
               accessibilityLabel="Verificando sesión"
             />
-            <Text>Verificando tu sesión…</Text>
+            <Text style={styles.body}>Verificando tu sesión…</Text>
           </>
         ) : (
           <>
-            <Text accessibilityRole="alert">{restoreError}</Text>
+            <Text accessibilityRole="alert" style={styles.error}>
+              {restoreError}
+            </Text>
             <ActionButton title="Reintentar" onPress={restore} />
           </>
         )}
@@ -46,8 +48,12 @@ function InvalidRole({ onLogout }) {
   const [error, setError] = useState('');
   return (
     <View style={styles.container}>
-      <Text>Tu cuenta no tiene un rol habilitado.</Text>
-      {!!error && <Text accessibilityRole="alert">{error}</Text>}
+      <Text style={styles.body}>Tu cuenta no tiene un rol habilitado.</Text>
+      {!!error && (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
       <ActionButton
         title="Volver al login"
         onPress={() =>
@@ -66,5 +72,11 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     backgroundColor: colors.background,
   },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
+  title: {
+    fontSize: typography.title,
+    fontWeight: typography.weights.bold,
+    color: colors.text,
+  },
+  body: { fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
+  error: { fontSize: typography.body, color: colors.error, lineHeight: 24 },
 });

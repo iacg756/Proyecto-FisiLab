@@ -1,10 +1,9 @@
-
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { APP_SLUG } from '../../config/appConfig';
-import { colors, spacing } from '../../config/theme';
-import ActionButton from '../../shared/components/ActionButton';
+import { colors, spacing, typography } from '../../config/theme';
 import Button from '../../shared/components/Button';
+import Card from '../../shared/components/Card';
 import { useAuth } from '../../shared/context/AuthContext';
 import useRemoteData from '../../shared/hooks/useRemoteData';
 import { tieneCuestionario } from './services/cuestionarioService';
@@ -34,10 +33,7 @@ export function FisicaHomeScreen() {
   const focused = useIsFocused();
   const { usuario } = useAuth();
 
-  const { data, loading, error, retry } = useRemoteData(
-    `/contenidos/${APP_SLUG}`,
-    focused
-  );
+  const { data, loading, error, retry } = useRemoteData(`/contenidos/${APP_SLUG}`, focused);
 
   const valid = data?.slug === APP_SLUG && Array.isArray(data?.unidades);
 
@@ -47,33 +43,28 @@ export function FisicaHomeScreen() {
         Física
       </Text>
 
-      <Text style={styles.body}>
-        Hola, {usuario.nombreCompleto}
-      </Text>
+      <Text style={styles.body}>Hola, {usuario.nombreCompleto}</Text>
 
       {loading ? (
-        <ActivityIndicator accessibilityLabel="Cargando Física" />
+        <View style={styles.state}>
+          <ActivityIndicator color={colors.primary} accessibilityLabel="Cargando Física" />
+          <Text style={styles.body}>Cargando contenido de Física…</Text>
+        </View>
       ) : error ? (
         <>
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
           </Text>
-          <ActionButton title="Reintentar" onPress={retry} />
+          <Button title="Reintentar" onPress={retry} />
         </>
       ) : !valid ? (
         <>
-          <Text style={styles.error}>
-            No se pudo interpretar el contenido de Física.
-          </Text>
-          <ActionButton title="Reintentar" onPress={retry} />
+          <Text style={styles.error}>No se pudo interpretar el contenido de Física.</Text>
+          <Button title="Reintentar" onPress={retry} />
         </>
       ) : (
         <>
-          {!!data.resumen && (
-            <Text style={styles.body}>
-              {data.resumen}
-            </Text>
-          )}
+          {!!data.resumen && <Text style={styles.body}>{data.resumen}</Text>}
 
           {/* FIS-14: Progreso del estudiante */}
           <Button
@@ -92,47 +83,28 @@ export function FisicaHomeScreen() {
           <Text style={styles.heading}>Unidades</Text>
 
           {data.unidades.length === 0 && (
-            <Text style={styles.body}>
-              Aún no hay unidades disponibles.
-            </Text>
+            <Text style={styles.body}>Aún no hay unidades disponibles.</Text>
           )}
 
           {data.unidades.map((unidad) => (
-            <View key={unidad.id} style={styles.card}>
+            <Card key={unidad.id} style={styles.card}>
               <View style={styles.unidadHeader}>
-                <Text style={styles.tituloUnidad}>
-                  {unidad.titulo}
-                </Text>
+                <Text style={styles.tituloUnidad}>{unidad.titulo}</Text>
 
-                <Text
-                  style={estiloEstado(
-                    unidad.estadoUnidad ?? unidad.estado
-                  )}
-                >
-                  {etiquetaEstadoUnidad(
-                    unidad.estadoUnidad ?? unidad.estado
-                  )}
+                <Text style={estiloEstado(unidad.estadoUnidad ?? unidad.estado)}>
+                  {etiquetaEstadoUnidad(unidad.estadoUnidad ?? unidad.estado)}
                 </Text>
               </View>
 
-              {!!unidad.descripcion && (
-                <Text style={styles.body}>
-                  {unidad.descripcion}
-                </Text>
-              )}
+              {!!unidad.descripcion && <Text style={styles.body}>{unidad.descripcion}</Text>}
 
               {(unidad.lecciones || []).length === 0 ? (
-                <Text style={styles.body}>
-                  No hay lecciones disponibles.
-                </Text>
+                <Text style={styles.body}>No hay lecciones disponibles.</Text>
               ) : (
                 (unidad.lecciones || []).map((leccion) => (
                   <View key={leccion.id}>
                     <Pressable
-                      style={({ pressed }) => [
-                        styles.leccion,
-                        pressed && styles.leccionPresionada,
-                      ]}
+                      style={({ pressed }) => [styles.leccion, pressed && styles.leccionPresionada]}
                       accessibilityRole="button"
                       accessibilityLabel={`Abrir lección ${leccion.titulo}`}
                       onPress={() =>
@@ -142,9 +114,7 @@ export function FisicaHomeScreen() {
                       }
                     >
                       <View style={styles.leccionContenido}>
-                        <Text style={styles.nombreLeccion}>
-                          {leccion.titulo}
-                        </Text>
+                        <Text style={styles.nombreLeccion}>{leccion.titulo}</Text>
 
                         <Text style={estiloEstado(leccion.estado)}>
                           {etiquetaEstado(leccion.estado)}
@@ -170,7 +140,7 @@ export function FisicaHomeScreen() {
                   </View>
                 ))
               )}
-            </View>
+            </Card>
           ))}
         </>
       )}
@@ -187,36 +157,35 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 28,
-    fontWeight: '700',
+    fontSize: typography.title,
+    fontWeight: typography.weights.bold,
     color: colors.text,
   },
 
   heading: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: typography.subtitle,
+    fontWeight: typography.weights.medium,
     color: colors.text,
   },
 
   body: {
-    fontSize: 16,
+    fontSize: typography.body,
     color: colors.textSecondary,
     lineHeight: 24,
   },
 
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
+  card: { gap: spacing.sm },
+  state: { gap: spacing.sm, alignItems: 'flex-start' },
 
   error: {
     color: colors.error,
+    fontSize: typography.body,
+    lineHeight: 24,
   },
 
   unidadHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
@@ -224,6 +193,7 @@ const styles = StyleSheet.create({
 
   leccion: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
@@ -233,34 +203,38 @@ const styles = StyleSheet.create({
 
   leccionContenido: {
     flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
     gap: spacing.xs,
   },
 
   nombreLeccion: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: typography.body,
+    fontWeight: typography.weights.medium,
     color: colors.text,
   },
 
   estudiado: {
-    fontSize: 16,
+    fontSize: typography.body,
     color: colors.primary,
-    fontWeight: '600',
+    fontWeight: typography.weights.medium,
   },
 
   pendiente: {
-    fontSize: 16,
+    fontSize: typography.body,
     color: colors.textSecondary,
   },
 
   estadoNoInformado: {
-    fontSize: 16,
+    fontSize: typography.body,
     color: colors.error,
   },
 
   tituloUnidad: {
     flex: 1,
-    fontSize: 20,
+    minWidth: 0,
+    flexShrink: 1,
+    fontSize: typography.subtitle,
     fontWeight: '600',
     color: colors.text,
   },
@@ -270,7 +244,7 @@ const styles = StyleSheet.create({
   },
 
   flecha: {
-    fontSize: 28,
+    fontSize: typography.title,
     color: colors.primary,
     marginLeft: spacing.sm,
   },

@@ -39,3 +39,16 @@ export const radius = {
   md: 12,
   lg: 16,
 };
+
+export const navigationOptions = {
+  headerStyle: { backgroundColor: colors.surface },
+  headerTintColor: colors.primary,
+  headerTitleStyle: {
+    color: colors.text,
+    fontSize: typography.body,
+    fontWeight: typography.weights.bold,
+    flexShrink: 1,
+  },
+  headerShadowVisible: false,
+  contentStyle: { backgroundColor: colors.background },
+};

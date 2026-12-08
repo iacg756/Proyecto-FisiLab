@@ -215,10 +215,11 @@ const styles = StyleSheet.create({
   card: { gap: spacing.sm },
   title: { fontSize: typography.title, fontWeight: typography.weights.bold, color: colors.text },
   heading: {
+    flexShrink: 1,
     fontSize: typography.subtitle,
     fontWeight: typography.weights.bold,
     color: colors.text,
   },
-  body: { fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
+  body: { flexShrink: 1, fontSize: typography.body, color: colors.textSecondary, lineHeight: 24 },
   error: { fontSize: typography.body, color: colors.error, lineHeight: 24 },
 });
